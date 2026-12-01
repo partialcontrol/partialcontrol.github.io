@@ -6088,18 +6088,26 @@ function ret(c0,p0,path){
   }
   return null;
 }
-// nearest point of the safe set to (cd,pd), looked for a little beyond u0: the set is known on a grid
-function nearSafe(cd,pd,u0){
-  const band=SS.band,NC=SS.NC,NP=SS.NP,ic=Math.round((cd-QC0)/HG),jp=Math.round((pd-QP0)/HG),rad=Math.ceil(u0/HG)+3;
-  let best=Infinity,bi=-1,bj=-1;
-  for(let j=Math.max(0,jp-rad),j1=Math.min(NP-1,jp+rad);j<=j1;j++){const dp=QP0+j*HG-pd,row=j*NC;
-    for(let i=Math.max(0,ic-rad),i1=Math.min(NC-1,ic+rad);i<=i1;i++){if(band[row+i]>level)continue;
-      const dc=QC0+i*HG-cd,d2=dc*dc+dp*dp;if(d2<best){best=d2;bi=i;bj=j;}}}
-  return bi<0?null:[QC0+bi*HG,QP0+bj*HG,Math.sqrt(best)];
+// The control: a point of the safe set chosen at random among those within reach of (cd,pd), that is, at a distance
+// of at most u0. Any of them will do: what matters is not to spend little control but never to need more than u0.
+// If the grid leaves none within reach (the set is known at its points only), the nearest one, a little beyond.
+function control(cd,pd,u0){
+  const band=SS.band,NC=SS.NC,NP=SS.NP,ic=Math.round((cd-QC0)/HG),jp=Math.round((pd-QP0)/HG),rad=Math.ceil(u0/HG)+3,u2=u0*u0;
+  const j0=Math.max(0,jp-rad),j1=Math.min(NP-1,jp+rad),i0=Math.max(0,ic-rad),i1=Math.min(NC-1,ic+rad);
+  let n=0,best=Infinity,bi=-1,bj=-1;
+  for(let j=j0;j<=j1;j++){const dp=QP0+j*HG-pd,row=j*NC;
+    for(let i=i0;i<=i1;i++){if(band[row+i]>level)continue;
+      const dc=QC0+i*HG-cd,d2=dc*dc+dp*dp;if(d2<=u2)n++;if(d2<best){best=d2;bi=i;bj=j;}}}
+  if(bi<0)return null;
+  if(n){let k=Math.floor(sr()*n);                          // the k-th of the n points within reach
+    pick:for(let j=j0;j<=j1;j++){const dp=QP0+j*HG-pd,row=j*NC;
+      for(let i=i0;i<=i1;i++){if(band[row+i]>level)continue;
+        const dc=QC0+i*HG-cd,d2=dc*dc+dp*dp;if(d2<=u2&&k--===0){best=d2;bi=i;bj=j;break pick;}}}}
+  return[QC0+bi*HG,QP0+bj*HG,Math.sqrt(best)];
 }
 function sr(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646;}
 // Controlled trajectory: it starts at a random point of the safe set. At each crossing it receives a random
-// disturbance of size up to xi0 and then the control, which takes it to the nearest point of the safe set.
+// disturbance of size up to xi0 and then the control, which takes it to a point of the safe set within reach.
 function computeTraj(){
   const band=SS.band,NC=SS.NC;seed=seed0;traj=null;ctrl=null;maxU=0;
   let q=-1;for(let t=0;t<100000;t++){const k=Math.floor(sr()*band.length);if(band[k]<=level){q=k;break;}}
@@ -6108,7 +6116,7 @@ function computeTraj(){
   for(let n=0;n<NCROSS;n++){
     const seg=[RS,c,p],r=ret(c,p,seg);segs.push(seg);if(!r)break;
     const ang=sr()*2*Math.PI,rad=XI0*Math.sqrt(sr()),cd=r[0]+rad*Math.cos(ang),pd=r[1]+rad*Math.sin(ang);
-    const ns=nearSafe(cd,pd,U0S[level]);if(!ns)break;
+    const ns=control(cd,pd,U0S[level]);if(!ns)break;
     cp.push(r[0],r[1],cd,pd,ns[0],ns[1]);if(ns[2]>maxU)maxU=ns[2];c=ns[0];p=ns[1];
   }
   traj=segs;ctrl=cp;
@@ -6217,9 +6225,9 @@ void main(){
 }`;
 const LAM_VS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 // a safe set is blue or nothing: the part of each pixel that it covers decides how many of its samples are painted
-const LAM_FS=`uniform sampler2D map;uniform vec4 pick;uniform float soft;varying vec2 vUv;
-void main(){float a=dot(texture2D(map,vUv),pick);if(a<mix(.5,.03,soft))discard;gl_FragColor=vec4(.098,.337,.651,a);}`;
-let gSurf=null,gLam=null,surfU=null;
+const LAM_FS=`uniform sampler2D map;uniform vec4 pick;uniform vec3 col;uniform float soft;varying vec2 vUv;
+void main(){float a=dot(texture2D(map,vUv),pick);if(a<mix(.5,.03,soft))discard;gl_FragColor=vec4(col,a);}`;
+let gSurf=null,gLam=null,surfU=null,mEdge=null;
 function buildFrame(){
   const v=VS,pts=rect(0,1,0,YM,0);
   for(const p of[[0,0],[1,0],[1,YM],[0,YM]])pts.push(p[0],p[1],0,p[0],p[1],ZS);
@@ -6259,10 +6267,22 @@ function buildCuts(){
   const x0=-HG/2/(QC1-QC0),x1=(SS.NC-.5)*HG/(QC1-QC0),y0=x0,y1=(SS.NP-.5)*HG/(QC1-QC0);
   for(let k=0;k<4;k++){const zk=ZC[k]+.003;
     const m=new THREE.Mesh(quad([x0,y0,zk,x1,y0,zk,x1,y1,zk,x0,y1,zk]),new THREE.ShaderMaterial({vertexShader:LAM_VS,fragmentShader:LAM_FS,side:THREE.DoubleSide,
-      stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp,uniforms:{map:{value:tex},pick:{value:pick(k)},soft:{value:soft}}}));
+      stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp,uniforms:{map:{value:tex},pick:{value:pick(k)},col:{value:new THREE.Vector3()},soft:{value:soft}}}));
     if(soft){m.onBeforeRender=r=>{const g=r.getContext();g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);};m.onAfterRender=r=>{const g=r.getContext();g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);};}
     gLam.add(m);}
-  gLam.visible=cuts;
+  // a blue band round the plane of the selected safe set
+  const w=.022,o=[0,0,1,0,1,YM,0,YM],n=[w,w,1-w,w,1-w,YM-w,w,YM-w],p=[],ix=[];
+  for(let q=0;q<4;q++){p.push(o[2*q],o[2*q+1],0,n[2*q],n[2*q+1],0);const a=2*q,b=2*((q+1)%4);ix.push(a,b,b+1,a,b+1,a+1);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(p),3));g.setIndex(ix);
+  mEdge=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0x1956a6,side:THREE.DoubleSide}));gLam.add(mEdge);
+  gLam.visible=cuts;markLevel();
+}
+// The four safe sets are always there. The selected one is the one in full blue, with the band round its plane;
+// the other three are paler.
+function markLevel(){
+  if(!mEdge)return;
+  gLam.children.forEach((m,k)=>{if(k<4)m.material.uniforms.col.value.set(...(k===level?[.098,.337,.651]:[.42,.58,.80]));});
+  mEdge.position.z=ZC[level]+.003;
 }
 function setCuts(on){
   cuts=on;$('cutSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',(b.dataset.cuts==='1')===on));
@@ -6276,12 +6296,18 @@ function labelsS(cx,v){
   const P=(x,y,z)=>[v.X(x,y),v.Y(x,y,z)],unit=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1;return[dx/n,dy/n];};
   const text=(t,x,y)=>{cx.strokeText(t,x,y);cx.fillText(t,x,y);};
   cx.lineJoin='round';cx.textBaseline='middle';
+  // the vertical axis goes on the corner seen leftmost; the numbers of the base that would fall on its numbers are left out
+  let e=null;for(const q of[[0,0],[1,0],[1,YM],[0,YM]]){const x=v.X(q[0],q[1]);if(!e||x<e[0])e=[x,q[0],q[1]];}
+  const b=P(e[1],e[2],0),tp=P(e[1],e[2],ZS);
+  cx.font=fs+'px '+PC.MF;
+  const taken=TICKS.map(t=>{const p=P(e[1],e[2],zOf(t[0]));return[p[0]-34-cx.measureText(t[1]).width,p[1]-fs*.7,p[0]+2,p[1]+fs*.7];});
+  const free=(x,y,hw)=>!taken.some(r=>x+hw>r[0]&&x-hw<r[2]&&y+fs*.6>r[1]&&y-fs*.6<r[3]);
   const yc=v.ca>0?0:YM,xp=v.sa<0?1:0;
   const axis=(ticks,at,out,along,name)=>{
     cx.textAlign='center';cx.font=fs+'px '+PC.MF;
     const off=9+Math.abs(out[0])*fs*1.05+Math.abs(out[1])*fs*.55;
-    ticks.forEach(t=>{const p=at(t[0]);cx.strokeStyle='#6b7786';cx.lineWidth=1.2;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(p[0]+6*out[0],p[1]+6*out[1]);cx.stroke();
-      cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=ink;text(t[1],p[0]+out[0]*off,p[1]+out[1]*off);});
+    ticks.forEach(t=>{const p=at(t[0]),x=p[0]+out[0]*off,y=p[1]+out[1]*off;cx.strokeStyle='#6b7786';cx.lineWidth=1.2;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(p[0]+6*out[0],p[1]+6*out[1]);cx.stroke();
+      if(free(x,y,cx.measureText(t[1]).width/2)){cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=ink;text(t[1],x,y);}});
     // the name runs along the axis, beyond the numbers
     const m=at(ticks[1][0]*.5+ticks[2][0]*.5),far=off+6+Math.abs(out[0])*fs*1.1+Math.abs(out[1])*fs*.6+fn*.6;let ang=Math.atan2(along[1],along[0]);
     if(Math.cos(ang)<0)ang+=Math.PI;
@@ -6292,13 +6318,11 @@ function labelsS(cx,v){
   };
   axis([[0,'0.10'],[.5,'0.35'],[1,'0.60']],x=>P(x,yc,0),unit(P(.5,YM-yc,0),P(.5,yc,0)),unit(P(0,yc,0),P(1,yc,0)),['Consumer ','C']);
   axis([[0,'0.48'],[(.8-QP0)/(QC1-QC0),'0.80'],[YM,'1.10']],y=>P(xp,y,0),unit(P(1-xp,YM/2,0),P(xp,YM/2,0)),unit(P(xp,0,0),P(xp,YM,0)),['Predator ','P']);
-  let e=null;for(const q of[[0,0],[1,0],[1,YM],[0,YM]]){const x=v.X(q[0],q[1]);if(!e||x<e[0])e=[x,q[0],q[1]];}
-  const b=P(e[1],e[2],0),tp=P(e[1],e[2],ZS);
   cx.strokeStyle='#4f5b69';cx.lineWidth=1.4;cx.beginPath();cx.moveTo(b[0],b[1]);cx.lineTo(tp[0],tp[1]);cx.stroke();
   cx.textAlign='right';cx.font=fs+'px '+PC.MF;
   TICKS.forEach((t,k)=>{const p=P(e[1],e[2],zOf(t[0])),cut=cuts&&k<4,col=cut?BLUE:ink;
     cx.strokeStyle=col;cx.lineWidth=cut?1.8:1.2;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(p[0]-7,p[1]);cx.stroke();
-    cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=col;text(t[1],p[0]-11,p[1]);
+    cx.font=(cut&&k===level?'bold ':'')+fs+'px '+PC.MF;cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=col;text(t[1],p[0]-11,p[1]);
     if(cut&&k===level){const x=p[0]-17-cx.measureText(t[1]).width,h=fs*.36;cx.beginPath();cx.moveTo(x,p[1]);cx.lineTo(x-h*1.5,p[1]-h);cx.lineTo(x-h*1.5,p[1]+h);cx.closePath();cx.fill();}});
   cx.textAlign='left';cx.textBaseline='alphabetic';cx.fillStyle='#1c2430';
   const parts=['r:10','p:3','g:0.12','i:U'];cx.save();cx.globalAlpha=0;const w=PC.mtext(cx,0,0,fn,parts);cx.restore();
@@ -6414,7 +6438,7 @@ $('orb').addEventListener('click',()=>setOrb(!$('root').classList.contains('orb'
 $('main').appendChild($('orb'));   // on a phone it sits at the top of the plot, where it is seen at once
 $('reset1').addEventListener('click',VS.reset);$('reset').addEventListener('click',VT.reset);
 $('new').addEventListener('click',()=>{if(!SS){start();return;}seed0=Date.now()%2147483646+1;newTraj();});
-$('u0').addEventListener('change',e=>{level=+e.target.value;if(SS)newTraj();VS.draw();});
+$('u0').addEventListener('change',e=>{level=+e.target.value;markLevel();if(SS)newTraj();VS.draw();});
 
 function guideM(){
   const mob=PC.isMobile(),L=mob?'Top':'Left',R=mob?'Bottom':'Right',g=PC.gt,G=PC.guideText,u=g("u_0","u₀"),xi=g("\\xi_0","ξ₀");
@@ -6430,8 +6454,8 @@ ${G.eq("q","f")}
 <p><b>${L}.</b> The safety function ${g("U(C,P)","U(C, P)")} on the region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}: for each crossing point, the smallest control bound that avoids the extinction of the predator forever, whatever the disturbances. It was computed beforehand on a grid of 4001 × 4961 points with the recursion</p>
 ${G.recur("q")}
 <p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The vertical axis gives ${g("10^3\\,U","1000 U")}. The height grows as ${g("\\log\\left[1+(U-\\min U)/10^{-4}\\right]","log[1 + (U − min U)/0.0001]")}, which opens up the lowest values, where the safe sets are.</p>
-<p><b>With cuts</b> shows the surface cut at four heights. Each cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of one control bound, ${g("u_0=0.00261")}, 0.003, 0.004 and 0.008, so the safe set grows with ${u}. The lowest one is the smallest bound with safe points in both parts of the plane, and three of the four bounds are not larger than ${xi}. Below the highest cut the surface is drawn as glass, so that the cuts are seen inside it. The blue mark on the vertical axis shows the selected bound. <b>Only U</b> shows the surface alone.</p>
-<p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>. It starts at a point of the selected safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to the nearest point of the safe set. The <b>red points</b> are where it leaves the plane after each correction, always inside the blue set, and zooming in shows the corrections as short red segments. It is integrated here, in your browser. With the largest bound, 0.008, it often settles on the edge of the safe set and repeats almost the same turn, with a control close to ${u} at every crossing. Above the picture, the largest control used: as the set is known on a grid, it can exceed ${u} by a fraction of the grid spacing, 0.000125. The two discs show the size of ${xi} and ${u}.</p>
+<p><b>With cuts</b> shows the surface cut at four heights. Each cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of one control bound, ${g("u_0=0.00261")}, 0.003, 0.004 and 0.008, so the safe set grows with ${u}. The lowest one is the smallest bound with safe points in both parts of the plane, and three of the four bounds are not larger than ${xi}. Below the highest cut the surface is drawn as glass, so that the cuts are seen inside it. The four are always shown: the selected one is in full blue, with a blue band round its plane and a mark on the vertical axis, and the other three are paler. <b>Only U</b> shows the surface alone.</p>
+<p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>. It starts at a point of the selected safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}, and a random choice shows how widely the controlled trajectories can spread. The <b>red points</b> are where it leaves the plane after each correction, always inside the blue set, and zooming in shows the corrections as short red segments. It is integrated here, in your browser. Above the picture, the largest control used. The two discs show the size of ${xi} and ${u}.</p>
 <h3>What you can change</h3>
 <p>The control bound ${u}, among the four of the cuts: the safe set on the plane changes and a trajectory is controlled with it. <b>New trajectory</b> starts another one at a random point of the safe set. In both pictures, drag to turn, use the wheel or two fingers to zoom at the pointer, and drag with two fingers, or with Shift pressed, to move the picture; <b>Reset view</b> returns to the start.</p>`};
 }
