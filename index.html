@@ -6008,10 +6008,11 @@ const QC0=.10,QC1=.60,QP0=.48,QP1=1.10,HG=1.25e-4;                       // regi
 const U0S=[0.0026100766272276377,0.003,0.004,0.008];                     // control bounds of the four safe sets
 const NCROSS=100,KEEP=5;                                                 // crossings of a trajectory; one point drawn every KEEP steps
 // The surface: Q is drawn with C from 0 to 1 and P from 0 to YM, on the same scale. The height is not U itself but
-// log[1 + (U - min U)/1e-4], which opens up the lowest values, where the safe sets are; 0.150 is at height ZS.
-const YM=(QP1-QP0)/(QC1-QC0),ZS=1.14;
-const zOf=u=>ZS*Math.log1p(Math.max(0,u-U0S[0])/1e-4)/Math.log1p((.150-U0S[0])/1e-4);
-const TICKS=[[U0S[0],'2.61'],[.003,'3'],[.004,'4'],[.008,'8'],[.03,'30'],[.150,'150']],ZC=U0S.map(zOf);
+// log[1 + (U - min U)/1e-4], which opens up the lowest values, where the safe sets are. The surface is drawn up to
+// U = UTOP, at height ZS; above it, far from the safe sets, it would only hide them.
+const YM=(QP1-QP0)/(QC1-QC0),ZS=1.14,UTOP=.030;
+const zOf=u=>ZS*Math.log1p(Math.max(0,u-U0S[0])/1e-4)/Math.log1p((UTOP-U0S[0])/1e-4);
+const TICKS=[[U0S[0],'2.61'],[.003,'3'],[.004,'4'],[.008,'8'],[.015,'15'],[UTOP,'30']],ZC=U0S.map(zOf);
 const BLUE='#1956a6';
 
 let SS=null,UD=null,COV=null,level=0,cuts=true,traj=null,ctrl=null,unc=null,showUnc=false,maxU=0,seed0=42,seed=42;
@@ -6226,6 +6227,7 @@ vec3 pal(float h){
   float l=dot(c,vec3(.299,.587,.114));return c*pow(l,.72)/l;}                 // dark tones lightened, as in the figure
 float rim(float d){return d<0.?0.:exp(-d/.03);}
 void main(){
+  if(vZ>${ZS.toFixed(2)})discard;                       // above U = 0.030 the surface is not drawn
   vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;
   float h=vZ/${ZS.toFixed(2)},a=1.;
   if(glass>.5){
@@ -6300,12 +6302,14 @@ function labelsS(cx,v){
   const P=(x,y,z)=>[v.X(x,y),v.Y(x,y,z)],unit=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1;return[dx/n,dy/n];};
   const text=(t,x,y)=>{cx.strokeText(t,x,y);cx.fillText(t,x,y);};
   cx.lineJoin='round';cx.textBaseline='middle';
-  // the vertical axis goes on the corner seen leftmost; the numbers of the base that would fall on its numbers are left out
+  // the vertical axis goes on the corner seen leftmost. Numbers and names of the base that would fall on others already
+  // placed (those of the vertical axis first) are left out: it happens when the base is seen almost edge on
   let e=null;for(const q of[[0,0],[1,0],[1,YM],[0,YM]]){const x=v.X(q[0],q[1]);if(!e||x<e[0])e=[x,q[0],q[1]];}
   const b=P(e[1],e[2],0),tp=P(e[1],e[2],ZS);
   cx.font=fs+'px '+PC.MF;
   const taken=TICKS.map(t=>{const p=P(e[1],e[2],zOf(t[0]));return[p[0]-34-cx.measureText(t[1]).width,p[1]-fs*.7,p[0]+2,p[1]+fs*.7];});
-  const free=(x,y,hw)=>!taken.some(r=>x+hw>r[0]&&x-hw<r[2]&&y+fs*.6>r[1]&&y-fs*.6<r[3]);
+  const hit=(b,from,to)=>taken.some((r,i)=>(i<from||i>=to)&&b[2]>r[0]&&b[0]<r[2]&&b[3]>r[1]&&b[1]<r[3]);
+  const free=(x,y,hw)=>{const b=[x-hw,y-fs*.6,x+hw,y+fs*.6];if(hit(b,0,0))return false;taken.push(b);return true;};
   const yc=v.ca>0?0:YM,xp=v.sa<0?1:0;
   const axis=(ticks,at,out,along,name)=>{
     cx.textAlign='center';cx.font=fs+'px '+PC.MF;
@@ -6315,6 +6319,10 @@ function labelsS(cx,v){
     // the name runs along the axis, beyond the numbers
     const m=at(ticks[1][0]*.5+ticks[2][0]*.5),far=off+6+Math.abs(out[0])*fs*1.1+Math.abs(out[1])*fs*.6+fn*.6;let ang=Math.atan2(along[1],along[0]);
     if(Math.cos(ang)<0)ang+=Math.PI;
+    // the name is checked as a row of small boxes along its line, against everything placed so far
+    cx.font=fn+'px '+PC.MF;const L=cx.measureText(name[0]+name[1]).width/2,cx0=m[0]+out[0]*far,cy0=m[1]+out[1]*far,boxes=[],q=fn*.42;
+    for(let d=-L;d<=L+1;d+=fn*.5){const x=cx0+d*Math.cos(ang),y=cy0+d*Math.sin(ang);boxes.push([x-q,y-q,x+q,y+q]);}
+    if(boxes.some(b=>hit(b,0,0)))return;taken.push(...boxes);
     cx.save();cx.translate(m[0]+out[0]*far,m[1]+out[1]*far);cx.rotate(ang);
     cx.font=fn+'px '+PC.MF;const w1=cx.measureText(name[0]).width;cx.font='italic '+fn+'px '+PC.MF;const w2=cx.measureText(name[1]).width;
     cx.textAlign='left';cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle='#1c2430';
@@ -6462,7 +6470,7 @@ ${G.eq("q","f")}
 <h3>What is drawn and how it was obtained</h3>
 <p><b>${L}.</b> The safety function ${g("U(C,P)","U(C, P)")} on the region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}: for each crossing point, the smallest control bound that avoids the extinction of the predator forever, whatever the disturbances. It was computed beforehand on a grid of 4001 × 4961 points with the recursion</p>
 ${G.recur("q")}
-<p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The numbers on the vertical axis are ${g("U","U")} in units of ${g("10^{-3}","0.001")}: 2.61 stands for ${g("U=0.00261")}. The height grows as ${g("\\log\\left[1+(U-\\min U)/10^{-4}\\right]","log[1 + (U − min U)/0.0001]")}, which opens up the lowest values, where the safe sets are.</p>
+<p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The numbers on the vertical axis are ${g("U","U")} in units of ${g("10^{-3}","0.001")}: 2.61 stands for ${g("U=0.00261")}. The height grows as ${g("\\log\\left[1+(U-\\min U)/10^{-4}\\right]","log[1 + (U − min U)/0.0001]")}, which opens up the lowest values, where the safe sets are. The surface is drawn up to ${g("U=0.030")}: above it, far from the safe sets, it would only hide them.</p>
 <p><b>With cuts</b> shows the surface cut at four heights. Each cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of one control bound, ${g("u_0=0.00261")}, 0.003, 0.004 and 0.008, so the safe set grows with ${u}. The lowest one is the smallest bound with safe points in both parts of the plane, and three of the four bounds are not larger than ${xi}. Below the highest cut the surface is drawn as glass, so that the cuts are seen inside it. The four are always shown, all in the same blue: the plane of the selected one is tinted in a very light grey and its bound is marked on the vertical axis. <b>Only U</b> shows the surface alone.</p>
 <p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>. It starts at a point of the selected safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}, and a random choice shows how widely the controlled trajectories can spread. The <b>red points</b> are where it leaves the plane after each correction, always inside the blue set, and zooming in shows the corrections as short red segments. It is integrated here, in your browser. Above the picture, the largest control used. The two discs show the size of ${xi} and ${u}.</p>
 <p><b>Why the red points are on one side only.</b> The trajectory crosses the plane twice in every turn, but only one of the two crossings is a return of the map ${g("f","f")}: the one made in the sense in which the trajectory started. There it receives the disturbance and the control, and that is where the red points are. The other crossing of each turn is made in the opposite sense, in the other part of the plane: nothing is done there, so no red points appear on that side. For the same reason the safe set has two separate parts, one for each sense, on either side of the line ${g("C\\approx 0.407","C ≈ 0.407")} where the trajectories are tangent to the plane. A trajectory that starts in the other part is corrected only there.</p>
