@@ -6235,8 +6235,8 @@ void main(){
 }`;
 const LAM_VS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 // a safe set is blue or nothing: the part of each pixel that it covers decides how many of its samples are painted
-const LAM_FS=`uniform sampler2D map;uniform vec4 pick;uniform vec3 col;uniform float soft;varying vec2 vUv;
-void main(){float a=dot(texture2D(map,vUv),pick);if(a<mix(.5,.03,soft))discard;gl_FragColor=vec4(col,a);}`;
+const LAM_FS=`uniform sampler2D map;uniform vec4 pick;uniform float soft;varying vec2 vUv;
+void main(){float a=dot(texture2D(map,vUv),pick);if(a<mix(.5,.03,soft))discard;gl_FragColor=vec4(.098,.337,.651,a);}`;
 let gSurf=null,gLam=null,surfU=null,mEdge=null;
 function buildFrame(){
   const v=VS,pts=rect(0,1,0,YM,0);
@@ -6277,23 +6277,17 @@ function buildCuts(){
   const x0=-HG/2/(QC1-QC0),x1=(SS.NC-.5)*HG/(QC1-QC0),y0=x0,y1=(SS.NP-.5)*HG/(QC1-QC0);
   for(let k=0;k<4;k++){const zk=ZC[k]+.003;
     const m=new THREE.Mesh(quad([x0,y0,zk,x1,y0,zk,x1,y1,zk,x0,y1,zk]),new THREE.ShaderMaterial({vertexShader:LAM_VS,fragmentShader:LAM_FS,side:THREE.DoubleSide,
-      stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp,uniforms:{map:{value:tex},pick:{value:pick(k)},col:{value:new THREE.Vector3()},soft:{value:soft}}}));
+      stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp,uniforms:{map:{value:tex},pick:{value:pick(k)},soft:{value:soft}}}));
     if(soft){m.onBeforeRender=r=>{const g=r.getContext();g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);};m.onAfterRender=r=>{const g=r.getContext();g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);};}
     gLam.add(m);}
-  // a blue band round the plane of the selected safe set
-  const w=.022,o=[0,0,1,0,1,YM,0,YM],n=[w,w,1-w,w,1-w,YM-w,w,YM-w],p=[],ix=[];
-  for(let q=0;q<4;q++){p.push(o[2*q],o[2*q+1],0,n[2*q],n[2*q+1],0);const a=2*q,b=2*((q+1)%4);ix.push(a,b,b+1,a,b+1,a+1);}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(p),3));g.setIndex(ix);
-  mEdge=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0x1956a6,side:THREE.DoubleSide}));gLam.add(mEdge);
+  // the plane of the selected safe set: a very light grey sheet with its outline, drawn before the glass surface
+  mEdge=new THREE.Group();
+  const sheet=new THREE.Mesh(quad([0,0,0,1,0,0,1,YM,0,0,YM,0]),new THREE.MeshBasicMaterial({color:0x566172,transparent:true,opacity:.11,side:THREE.DoubleSide,depthWrite:false}));
+  sheet.renderOrder=.5;mEdge.add(sheet);mEdge.add(lines(rect(0,1,0,YM,0),0x97a4ac,1));gLam.add(mEdge);
   gLam.visible=cuts;markLevel();
 }
-// The four safe sets are always there. The selected one is the one in full blue, with the band round its plane;
-// the other three are paler.
-function markLevel(){
-  if(!mEdge)return;
-  gLam.children.forEach((m,k)=>{if(k<4)m.material.uniforms.col.value.set(...(k===level?[.098,.337,.651]:[.42,.58,.80]));});
-  mEdge.position.z=ZC[level]+.003;
-}
+// The four safe sets are always there, all in the same blue. The selected one is told by its plane, just under its sheet.
+function markLevel(){if(mEdge)mEdge.position.z=ZC[level]+.0015;}
 function setCuts(on){
   cuts=on;$('cutSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',(b.dataset.cuts==='1')===on));
   if(gLam)gLam.visible=on;if(surfU)surfU.value=on?1:0;VS.draw();PC.refreshGuide();
@@ -6468,7 +6462,7 @@ ${G.eq("q","f")}
 <p><b>${L}.</b> The safety function ${g("U(C,P)","U(C, P)")} on the region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}: for each crossing point, the smallest control bound that avoids the extinction of the predator forever, whatever the disturbances. It was computed beforehand on a grid of 4001 × 4961 points with the recursion</p>
 ${G.recur("q")}
 <p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The vertical axis gives ${g("10^3\\,U","1000 U")}. The height grows as ${g("\\log\\left[1+(U-\\min U)/10^{-4}\\right]","log[1 + (U − min U)/0.0001]")}, which opens up the lowest values, where the safe sets are.</p>
-<p><b>With cuts</b> shows the surface cut at four heights. Each cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of one control bound, ${g("u_0=0.00261")}, 0.003, 0.004 and 0.008, so the safe set grows with ${u}. The lowest one is the smallest bound with safe points in both parts of the plane, and three of the four bounds are not larger than ${xi}. Below the highest cut the surface is drawn as glass, so that the cuts are seen inside it. The four are always shown: the selected one is in full blue, with a blue band round its plane and a mark on the vertical axis, and the other three are paler. <b>Only U</b> shows the surface alone.</p>
+<p><b>With cuts</b> shows the surface cut at four heights. Each cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of one control bound, ${g("u_0=0.00261")}, 0.003, 0.004 and 0.008, so the safe set grows with ${u}. The lowest one is the smallest bound with safe points in both parts of the plane, and three of the four bounds are not larger than ${xi}. Below the highest cut the surface is drawn as glass, so that the cuts are seen inside it. The four are always shown, all in the same blue: the plane of the selected one is tinted in a very light grey and its bound is marked on the vertical axis. <b>Only U</b> shows the surface alone.</p>
 <p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>. It starts at a point of the selected safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}, and a random choice shows how widely the controlled trajectories can spread. The <b>red points</b> are where it leaves the plane after each correction, always inside the blue set, and zooming in shows the corrections as short red segments. It is integrated here, in your browser. Above the picture, the largest control used. The two discs show the size of ${xi} and ${u}.</p>
 <p><b>Why the red points are on one side only.</b> The trajectory crosses the plane twice in every turn, but only one of the two crossings is a return of the map ${g("f","f")}: the one made in the sense in which the trajectory started. There it receives the disturbance and the control, and that is where the red points are. The other crossing of each turn is made in the opposite sense, in the other part of the plane: nothing is done there, so no red points appear on that side. For the same reason the safe set has two separate parts, one for each sense, on either side of the line ${g("C\\approx 0.407","C ≈ 0.407")} where the trajectories are tangent to the plane. A trajectory that starts in the other part is corrected only there.</p>
 <p><b>Show uncontrolled trajectory</b> adds, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind at the same crossings, but no control. After a few turns the predator dies out and the trajectory leaves through the floor of the box.</p>
