@@ -624,7 +624,7 @@ body.guide-push #guide{box-shadow:none}
 .p3-bar #m3-u0{flex:1 1 0;width:0;min-width:0}
 .m3-fix{font-size:15px;color:var(--ink2);white-space:nowrap}
 @media(min-width:821px){#m3-root .p3-sdc .vlbl{flex:1 0 100%}}
-@media(max-width:820px){#m3-root .p3-bar #m3-map{flex:0 0 100%}#m3-root .m3-ctl .seg button{height:28px;font-size:13.5px;padding:0 10px}}
+@media(max-width:820px){#m3-root .p3-bar #m3-map{flex:0 0 100%}#m3-root .m3-ctl .seg button{height:28px;font-size:13.5px;padding:0 10px}#m3-root .m3-ctl .btn{padding:5px 10px;font-size:13.5px}}
 </style>
 </head>
 <body>
@@ -937,7 +937,9 @@ body.guide-push #guide{box-shadow:none}
       </div>
       <div class="pn">
         <div class="ph"><span class="pt">Controlled trajectory in phase space</span><span class="pi" id="m3-ti"></span><button id="m3-reset" class="btn">Reset view</button></div>
-        <div class="cw"><canvas id="m3-c2"></canvas><div class="ov" id="m3-o2">Loading the safe sets</div></div>
+        <div class="cw"><canvas id="m3-c2"></canvas>
+          <div class="plot-ctl m3-ctl"><button id="m3-unc" class="btn" aria-pressed="false">Show uncontrolled trajectory</button></div>
+          <div class="ov" id="m3-o2">Loading the safe sets</div></div>
       </div>
     </div>
   </div>
@@ -6012,7 +6014,7 @@ const zOf=u=>ZS*Math.log1p(Math.max(0,u-U0S[0])/1e-4)/Math.log1p((.150-U0S[0])/1
 const TICKS=[[U0S[0],'2.61'],[.003,'3'],[.004,'4'],[.008,'8'],[.03,'30'],[.150,'150']],ZC=U0S.map(zOf);
 const BLUE='#1956a6';
 
-let SS=null,UD=null,COV=null,level=0,cuts=true,traj=null,ctrl=null,maxU=0,seed0=42,seed=42;
+let SS=null,UD=null,COV=null,level=0,cuts=true,traj=null,ctrl=null,unc=null,showUnc=false,maxU=0,seed0=42,seed=42;
 let three=0,loading=null,loadingU=null,fail='',failU='';                 // three: 0 not loaded, 1 loading, 2 ready, 3 no WebGL
 const psig=(v,n)=>+v.toPrecision(n);
 
@@ -6109,7 +6111,7 @@ function sr(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646;}
 // Controlled trajectory: it starts at a random point of the safe set. At each crossing it receives a random
 // disturbance of size up to xi0 and then the control, which takes it to a point of the safe set within reach.
 function computeTraj(){
-  const band=SS.band,NC=SS.NC;seed=seed0;traj=null;ctrl=null;maxU=0;
+  const band=SS.band,NC=SS.NC;seed=seed0;traj=null;ctrl=null;unc=null;maxU=0;
   let q=-1;for(let t=0;t<100000;t++){const k=Math.floor(sr()*band.length);if(band[k]<=level){q=k;break;}}
   if(q<0)return;
   let c=QC0+(q%NC)*HG,p=QP0+Math.floor(q/NC)*HG;const segs=[],cp=[];
@@ -6120,6 +6122,14 @@ function computeTraj(){
     cp.push(r[0],r[1],cd,pd,ns[0],ns[1]);if(ns[2]>maxU)maxU=ns[2];c=ns[0];p=ns[1];
   }
   traj=segs;ctrl=cp;
+  // The uncontrolled trajectory: from the same point, with disturbances of the same kind at the same crossings and
+  // no control. It goes on until the predator dies out.
+  let s2=seed0*48271%2147483647||1;const r2=()=>{s2=s2*16807%2147483647;return(s2-1)/2147483646;};
+  c=QC0+(q%NC)*HG;p=QP0+Math.floor(q/NC)*HG;unc=[];
+  for(let n=0;n<NCROSS;n++){
+    const seg=[RS,c,p],r=ret(c,p,seg);unc.push(seg);if(!r)break;
+    const ang=r2()*2*Math.PI,rad=XI0*Math.sqrt(r2());c=r[0]+rad*Math.cos(ang);p=r[1]+rad*Math.sin(ang);
+  }
 }
 
 // ------------------------------ a picture in space (parallel projection) ------------------------------
@@ -6337,7 +6347,7 @@ void main(){float a=dot(texture2D(map,vUv),pick)*.92;gl_FragColor=vec4(mix(vec3(
 // where the trajectory leaves the plane after each correction: small round red dots, a hair in front of the plane
 const DOT_VS=`uniform float px;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z-=.0007;gl_PointSize=px;}`;
 const DOT_FS=`void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;gl_FragColor=vec4(.863,.149,.149,1.-smoothstep(.6,1.,r));}`;
-let gTraj=null,mPlane=null;
+let gTraj=null,gUnc=null,mPlane=null;
 function buildBox(){
   const v=VT,pts=[];
   for(const cc of[QC0,QC1])for(const p of[QP0,QP1])pts.push(0,cc,p,1,cc,p);
@@ -6345,7 +6355,7 @@ function buildBox(){
   for(const r of[0,1])for(const cc of[QC0,QC1])pts.push(r,cc,QP0,r,cc,QP1);
   v.scene.add(lines(pts,0xd3d9e2,1));
   const e=lines([RS,QC0,QP0,RS,QC1,QP0, RS,QC1,QP0,RS,QC1,QP1, RS,QC1,QP1,RS,QC0,QP1, RS,QC0,QP1,RS,QC0,QP0],0x3366bb,.5);e.renderOrder=2;v.scene.add(e);
-  gTraj=new THREE.Group();v.scene.add(gTraj);
+  gTraj=new THREE.Group();gUnc=new THREE.Group();gUnc.visible=showUnc;v.scene.add(gTraj);v.scene.add(gUnc);
 }
 function buildPlane(){
   const c0=QC0-HG/2,c1=QC0+(SS.NC-.5)*HG,p0=QP0-HG/2,p1=QP0+(SS.NP-.5)*HG;
@@ -6353,14 +6363,16 @@ function buildPlane(){
     transparent:true,depthWrite:false,uniforms:{map:{value:covTex(VT)},pick:{value:pick(level)}}}));
   mPlane.renderOrder=1;VT.scene.add(mPlane);
 }
-// The trajectory, as the threads of the 3D systems: one for each flight between two crossings, so that every
-// flight starts and ends exactly on its points of the plane. All are shaded as one body.
+// The trajectories, as the threads of the 3D systems, the controlled one in amber and the uncontrolled one in
+// black: one thread for each flight between two crossings, so that every flight starts and ends exactly on its
+// points of the plane. All are shaded as one body, that of the controlled trajectory.
 function buildTraj(){
-  const v=VT;if(!gTraj)return;clear(gTraj);if(mPlane)mPlane.material.uniforms.pick.value=pick(level);
+  const v=VT;if(!gTraj)return;clear(gTraj);clear(gUnc);if(mPlane)mPlane.material.uniforms.pick.value=pick(level);
   if(!traj)return;
   const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],ms=[];
   for(const seg of traj){for(let i=0;i<seg.length;i++){const k=i%3,x=seg[i];if(x<lo[k])lo[k]=x;if(x>hi[k])hi[k]=x;}
     const m=PC.threadMesh(seg,PC.CTRL,v.res,v.px);if(m){ms.push(m);gTraj.add(m);}}
+  for(const seg of unc){const m=PC.threadMesh(seg,PC.UNCTRL,v.res,v.px);if(m){ms.push(m);gUnc.add(m);}}
   const rad=Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/2||1;
   ms.forEach(m=>{const u=m.material.uniforms;u.ctr.value.set((lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2);u.rad.value=rad;});
   const n=ctrl.length/6,dots=new Float32Array(3*n),seg=[];
@@ -6372,7 +6384,7 @@ function buildTraj(){
   d.renderOrder=4;d.frustumCulled=false;gTraj.add(d);
 }
 // names of the axes, beside the edges of the box nearest to the viewer (P beside the edge seen leftmost), the name
-// of the plane, and the discs of radius xi0 and u0 at the scale of the picture, on a plate that keeps them readable
+// of the plane, and the discs of radius xi0 and u0 at the scale of the picture
 function labelsT(cx,v){
   if(!gTraj)return;
   const H=v.H,big=!PC.isMobile(),halo='rgba(253,253,254,.9)',bx=v.X(.5,(QC0+QC1)/2),by=v.Y(.5,(QC0+QC1)/2,(QP0+QP1)/2);
@@ -6383,13 +6395,13 @@ function labelsT(cx,v){
   name(le[1],le[2],.98,'P');
   cx.textAlign='left';cx.textBaseline='alphabetic';cx.fillStyle='#2f62b0';
   PC.mtext(cx,v.X(RS,QC1)+(v.sa<0?7:-58),v.Y(RS,QC1,QP1)-7,big?16:14,['i:R','r: = 0.5'],halo);
-  const fs=big?16:14,rad=u=>Math.max(1.5,Math.min(60,u*v.s)),ra=rad(XI0),rb=rad(U0S[level]),rm=Math.max(ra,rb),cxm=14+rm,gap=Math.max(fs+7,ra+rb+8),yb=big?H-14-Math.max(rb,fs*.5):14+Math.max(ra,fs*.6)+gap,ya=yb-gap;   // on a phone they go at the top, clear of the names of the axes
-  const rows=[[ra,ya,'ξ',String(XI0)],[rb,yb,'u',String(psig(U0S[level],3))]];
-  cx.font=fs+'px '+PC.MF;const tw=Math.max(...rows.map(a=>cx.measureText('u0 = '+a[3]).width)),top=ya-Math.max(ra,fs*.6)-7;
-  cx.fillStyle='rgba(253,253,254,.86)';cx.fillRect(5,top,cxm+rm+8+tw+9-5,yb+Math.max(rb,fs*.5)+9-top);
+  const fs=big?16:14,rad=u=>Math.max(1.5,Math.min(60,u*v.s)),ra=rad(XI0),rb=rad(U0S[level]),rm=Math.max(ra,rb);
+  const rows=[[ra,0,'ξ',String(XI0)],[rb,0,'u',String(psig(U0S[level],3))]];
+  cx.font=fs+'px '+PC.MF;const tw=Math.max(...rows.map(a=>cx.measureText('u0 = '+a[3]).width));
+  const cxm=big?14+rm:v.W-12-tw-8-rm;rows[1][1]=H-14-Math.max(rb,fs*.5);rows[0][1]=rows[1][1]-Math.max(fs+7,ra+rb+8);   // on a phone, at the right
   rows.forEach(a=>{
     cx.beginPath();cx.arc(cxm,a[1],a[0],0,2*Math.PI);cx.fillStyle='rgba(120,128,140,.22)';cx.fill();cx.strokeStyle='#6b7380';cx.lineWidth=1.5;cx.stroke();
-    cx.fillStyle='#3c4450';PC.mtext(cx,cxm+rm+8,a[1]+fs*.32,fs,['i:'+a[2],'S:0','r: = '+a[3]]);});
+    cx.fillStyle='#3c4450';PC.mtext(cx,cxm+rm+8,a[1]+fs*.32,fs,['i:'+a[2],'S:0','r: = '+a[3]],halo);});
 }
 
 // ------------------------------ state of the view ------------------------------
@@ -6437,6 +6449,8 @@ function setOrb(on){$('root').classList.toggle('orb',on);$('orb').classList.togg
 $('orb').addEventListener('click',()=>setOrb(!$('root').classList.contains('orb')));
 $('main').appendChild($('orb'));   // on a phone it sits at the top of the plot, where it is seen at once
 $('reset1').addEventListener('click',VS.reset);$('reset').addEventListener('click',VT.reset);
+$('unc').addEventListener('click',()=>{showUnc=!showUnc;$('unc').textContent=(showUnc?'Hide':'Show')+' uncontrolled trajectory';$('unc').setAttribute('aria-pressed',showUnc);
+  if(gUnc)gUnc.visible=showUnc;VT.draw();});
 $('new').addEventListener('click',()=>{if(!SS){start();return;}seed0=Date.now()%2147483646+1;newTraj();});
 $('u0').addEventListener('change',e=>{level=+e.target.value;markLevel();if(SS)newTraj();VS.draw();});
 
@@ -6456,6 +6470,8 @@ ${G.recur("q")}
 <p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The vertical axis gives ${g("10^3\\,U","1000 U")}. The height grows as ${g("\\log\\left[1+(U-\\min U)/10^{-4}\\right]","log[1 + (U − min U)/0.0001]")}, which opens up the lowest values, where the safe sets are.</p>
 <p><b>With cuts</b> shows the surface cut at four heights. Each cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of one control bound, ${g("u_0=0.00261")}, 0.003, 0.004 and 0.008, so the safe set grows with ${u}. The lowest one is the smallest bound with safe points in both parts of the plane, and three of the four bounds are not larger than ${xi}. Below the highest cut the surface is drawn as glass, so that the cuts are seen inside it. The four are always shown: the selected one is in full blue, with a blue band round its plane and a mark on the vertical axis, and the other three are paler. <b>Only U</b> shows the surface alone.</p>
 <p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>. It starts at a point of the selected safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}, and a random choice shows how widely the controlled trajectories can spread. The <b>red points</b> are where it leaves the plane after each correction, always inside the blue set, and zooming in shows the corrections as short red segments. It is integrated here, in your browser. Above the picture, the largest control used. The two discs show the size of ${xi} and ${u}.</p>
+<p><b>Why the red points are on one side only.</b> The trajectory crosses the plane twice in every turn, but only one of the two crossings is a return of the map ${g("f","f")}: the one made in the sense in which the trajectory started. There it receives the disturbance and the control, and that is where the red points are. The other crossing of each turn is made in the opposite sense, in the other part of the plane: nothing is done there, so no red points appear on that side. For the same reason the safe set has two separate parts, one for each sense, on either side of the line ${g("C\\approx 0.407","C ≈ 0.407")} where the trajectories are tangent to the plane. A trajectory that starts in the other part is corrected only there.</p>
+<p><b>Show uncontrolled trajectory</b> adds, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind at the same crossings, but no control. After a few turns the predator dies out and the trajectory leaves through the floor of the box.</p>
 <h3>What you can change</h3>
 <p>The control bound ${u}, among the four of the cuts: the safe set on the plane changes and a trajectory is controlled with it. <b>New trajectory</b> starts another one at a random point of the safe set. In both pictures, drag to turn, use the wheel or two fingers to zoom at the pointer, and drag with two fingers, or with Shift pressed, to move the picture; <b>Reset view</b> returns to the start.</p>`};
 }
