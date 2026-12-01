@@ -932,7 +932,7 @@ body.guide-push #guide{box-shadow:none}
       <div class="pn">
         <div class="ph"><span class="pt">Safety function <span class="nw" data-tex="U(C,P)">U(C, P)</span> on the Poincaré section <span class="nw" data-tex="R=0.5">R = 0.5</span></span><button id="m3-reset1" class="btn">Reset view</button></div>
         <div class="cw"><canvas id="m3-c1"></canvas>
-          <div class="plot-ctl m3-ctl"><div class="seg" id="m3-cutSeg" role="tablist" aria-label="Safe sets on the surface"><button data-cuts="sel" class="on">Selected safe set</button><button data-cuts="all">All safe sets</button><button data-cuts="none">Only U</button></div></div>
+          <div class="plot-ctl m3-ctl"><div class="seg" id="m3-cutSeg" role="tablist" aria-label="Safe sets on the surface"><button data-cuts="1" class="on">Show safe sets</button><button data-cuts="0">Only U</button></div></div>
           <div class="ov" id="m3-o1">Loading the safety function</div></div>
       </div>
       <div class="pn">
@@ -6011,12 +6011,14 @@ const NCROSS=100,KEEP=5;                                                 // cros
 // log[1 + (U - min U)/1e-4], which opens up the lowest values, where the safe sets are. The surface is drawn up to
 // U = UTOP, at height ZS, a little above its highest value inside the outer wall (0.0154, the crest of the spiral),
 // so that it is seen that nothing inside is cut: higher up there is only the outer wall, which would hide the safe sets.
-const YM=(QP1-QP0)/(QC1-QC0),ZS=1.14,UTOP=.018;
+// The box goes down to U = 0, at height FL: the empty space below min U is where no safe set exists. Between 0 and
+// min U the scale changes, and the axis is broken there.
+const YM=(QP1-QP0)/(QC1-QC0),ZS=1.14,UTOP=.018,FL=-.24;   // FL: height of U = 0, the floor of the box
 const zOf=u=>ZS*Math.log1p(Math.max(0,u-U0S[0])/1e-4)/Math.log1p((UTOP-U0S[0])/1e-4);
 const TICKS=[[U0S[0],'2.61'],[.003,'3'],[.004,'4'],[.008,'8'],[UTOP,'18']],ZC=U0S.map(zOf);
 const BLUE='#1956a6';
 
-let SS=null,UD=null,COV=null,level=0,cutMode='sel',traj=null,ctrl=null,unc=null,showUnc=false,maxU=0,seed0=42,seed=42;
+let SS=null,UD=null,COV=null,level=0,cuts=true,traj=null,ctrl=null,unc=null,showUnc=false,maxU=0,seed0=42,seed=42;
 let three=0,loading=null,loadingU=null,fail='',failU='';                 // three: 0 not loaded, 1 loading, 2 ready, 3 no WebGL
 const psig=(v,n)=>+v.toPrecision(n);
 
@@ -6204,7 +6206,7 @@ function View(id,o){
 const D2R=Math.PI/180;
 // first views: the surface as in the figure of the paper it comes from, and the trajectory with the plane seen from one side.
 // fit: width and height of the scene in that view, in its units, and the room in pixels that its names and numbers take
-const VS=View('c1',{az:-25*D2R,el:29*D2R,t:[.5,YM/2,.53],fit:[1.43,1.76,150,122],elMin:.03,labels:labelsS});
+const VS=View('c1',{az:-25*D2R,el:29*D2R,t:[.5,YM/2,.53+FL/2],fit:[1.43,1.76-.87*FL,150,122],elMin:.03,labels:labelsS});
 const VT=View('c2',{az:-132*D2R,el:19*D2R,t:[.5,.35,.79],fit:[1.04,.94,70,64],elMin:-1.5,labels:labelsT});
 const lines=(pts,color,opacity)=>new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(pts),3)),
   new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity,depthWrite:opacity>=1}));
@@ -6216,8 +6218,8 @@ function quad(p){
 function clear(g){while(g.children.length){const m=g.children[0];g.remove(m);m.geometry.dispose();m.material.dispose();}}
 
 // ------------------------------ the safety function as a surface ------------------------------
-// Colours and light of the figure. With a safe set shown, the surface is glass below the highest cut and turns solid
-// a little above it; it is a little more solid just above each cut shown, and fainter in front of a safe set (veil < 1).
+// Colours and light of the figure. With the safe sets shown, the surface is glass below the highest cut and turns
+// solid a little above it; it is a little more solid just above each cut, and fainter in front of a safe set (veil < 1).
 const SURF_VS=`varying vec3 vN;varying vec3 vE;varying float vZ;
 void main(){vN=normal;vE=normalMatrix*normal;vZ=position.z;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 // Below the highest cut the surface is glass. The walls inside the outer wall (inner = 1: the tubes that rise through
@@ -6250,13 +6252,12 @@ const LAM_VS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*m
 // a safe set is blue or nothing: the part of each pixel that it covers decides how many of its samples are painted
 const LAM_FS=`uniform sampler2D map;uniform vec4 pick;uniform float soft;varying vec2 vUv;
 void main(){float a=dot(texture2D(map,vUv),pick);if(a<mix(.5,.03,soft))discard;gl_FragColor=vec4(.098,.337,.651,a);}`;
-let gSurf=null,gLam=null,surfU=null,cutU=null,mEdge=null;
-const VEIL={value:.4};                                  // the glass in front of a safe set: fainter by this factor
+let gSurf=null,gLam=null,surfU=null,mEdge=null;
 function buildFrame(){
-  const v=VS,pts=rect(0,1,0,YM,0);
-  for(const p of[[0,0],[1,0],[1,YM],[0,YM]])pts.push(p[0],p[1],0,p[0],p[1],ZS);
+  const v=VS,pts=rect(0,1,0,YM,FL);
+  for(const p of[[0,0],[1,0],[1,YM],[0,YM]])pts.push(p[0],p[1],FL,p[0],p[1],ZS);
   v.scene.add(lines(pts,0x97a4ac,1));
-  let lev=[];TICKS.forEach(t=>{if(t[0]>U0S[0])lev=lev.concat(rect(0,1,0,YM,zOf(t[0])));});
+  let lev=[];TICKS.forEach(t=>{lev=lev.concat(rect(0,1,0,YM,zOf(t[0])));});
   v.scene.add(lines(lev,0xd3dae2,1));
   gSurf=new THREE.Group();gLam=new THREE.Group();v.scene.add(gSurf);v.scene.add(gLam);
 }
@@ -6294,9 +6295,9 @@ function buildSurface(){
   // with no colour that finds its nearest wall, and two that paint only that wall, where no safe set lies behind it
   // and, fainter, where one does (the safe sets have left their mark on the picture). The glass inside is drawn whole,
   // every wall, in two steps (with and without a safe set behind).
-  surfU={value:cutMode==='none'?0:1};const zc=cutU={value:new THREE.Vector4(ZC[0],ZC[1],ZC[2],ZC[3])};applyCuts();
+  surfU={value:cuts?1:0};const zc={value:new THREE.Vector4(ZC[0],ZC[1],ZC[2],ZC[3])};
   const mat=(veil,inner,band,more)=>new THREE.ShaderMaterial(Object.assign({vertexShader:SURF_VS,fragmentShader:SURF_FS,
-    uniforms:{glass:surfU,cuts:zc,veil:veil<1?VEIL:{value:1},inner:{value:inner},band:{value:band}},side:THREE.DoubleSide,transparent:true},more));
+    uniforms:{glass:surfU,cuts:zc,veil:{value:veil},inner:{value:inner},band:{value:band}},side:THREE.DoubleSide,transparent:true},more));
   const paint=fn=>({depthWrite:false,depthFunc:THREE.EqualDepth,stencilWrite:true,stencilFunc:fn,stencilRef:1});
   const pile=fn=>({depthWrite:false,stencilWrite:true,stencilFunc:fn,stencilRef:1});
   const one=(inner,band)=>[mat(1,inner,band,{colorWrite:false}),mat(1,inner,band,paint(THREE.NotEqualStencilFunc)),mat(.4,inner,band,paint(THREE.EqualStencilFunc))];
@@ -6317,21 +6318,13 @@ function buildCuts(){
   mEdge=new THREE.Group();
   const sheet=new THREE.Mesh(quad([0,0,0,1,0,0,1,YM,0,0,YM,0]),new THREE.MeshBasicMaterial({color:0x566172,transparent:true,opacity:.11,side:THREE.DoubleSide,depthWrite:false}));
   sheet.renderOrder=.5;mEdge.add(sheet);mEdge.add(lines(rect(0,1,0,YM,0),0x97a4ac,1));gLam.add(mEdge);
-  applyCuts();
+  gLam.visible=cuts;markLevel();
 }
-// What the surface shows: the safe set of the selected bound (sel), the four safe sets (all), all in the same blue
-// with the plane of the selected one tinted, or no safe set (none). The walls are a little more solid just above
-// each cut shown below the highest one.
-function applyCuts(){
-  if(gLam){gLam.visible=cutMode!=='none';gLam.children.forEach((m,k)=>{m.visible=k<4?cutMode==='all'||k===level:cutMode==='all';});
-    if(mEdge)mEdge.position.z=ZC[level]+.0015;}
-  if(surfU)surfU.value=cutMode==='none'?0:1;
-  VEIL.value=cutMode==='sel'?.2:.4;                     // a single safe set may lie deep in the glass: it is veiled less
-  if(cutU){const off=-10,r=cutMode==='all'?[ZC[0],ZC[1],ZC[2]]:[level<3?ZC[level]:off,off,off];cutU.value.set(r[0],r[1],r[2],ZC[3]);}
-}
-function setCuts(mode){
-  cutMode=mode;$('cutSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.cuts===mode));
-  applyCuts();VS.draw();PC.refreshGuide();
+// The four safe sets are always there, all in the same blue. The selected one is told by its plane, just under its sheet.
+function markLevel(){if(mEdge)mEdge.position.z=ZC[level]+.0015;}
+function setCuts(on){
+  cuts=on;$('cutSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',(b.dataset.cuts==='1')===on));
+  if(gLam)gLam.visible=on;if(surfU)surfU.value=on?1:0;VS.draw();PC.refreshGuide();
 }
 // numbers and names of the three axes: C and P along the edges of the base on the side of the viewer, U on the
 // vertical edge seen leftmost (in units of 0.001), with the bounds of the four cuts in blue and a mark at the selected one
@@ -6344,9 +6337,9 @@ function labelsS(cx,v){
   // the vertical axis goes on the corner seen leftmost. Numbers and names of the base that would fall on others already
   // placed (those of the vertical axis first) are left out: it happens when the base is seen almost edge on
   let e=null;for(const q of[[0,0],[1,0],[1,YM],[0,YM]]){const x=v.X(q[0],q[1]);if(!e||x<e[0])e=[x,q[0],q[1]];}
-  const b=P(e[1],e[2],0),tp=P(e[1],e[2],ZS);
+  const b=P(e[1],e[2],FL),tp=P(e[1],e[2],ZS);
   cx.font=fs+'px '+PC.MF;
-  const taken=TICKS.map(t=>{const p=P(e[1],e[2],zOf(t[0]));return[p[0]-34-cx.measureText(t[1]).width,p[1]-fs*.7,p[0]+2,p[1]+fs*.7];});
+  const taken=TICKS.concat([[0,'0']]).map(t=>{const p=P(e[1],e[2],t[0]?zOf(t[0]):FL);return[p[0]-34-cx.measureText(t[1]).width,p[1]-fs*.7,p[0]+2,p[1]+fs*.7];});
   const hit=(b,from,to)=>taken.some((r,i)=>(i<from||i>=to)&&b[2]>r[0]&&b[0]<r[2]&&b[3]>r[1]&&b[1]<r[3]);
   const free=(x,y,hw)=>{const b=[x-hw,y-fs*.6,x+hw,y+fs*.6];if(hit(b,0,0))return false;taken.push(b);return true;};
   const yc=v.ca>0?0:YM,xp=v.sa<0?1:0;
@@ -6367,11 +6360,17 @@ function labelsS(cx,v){
     cx.textAlign='left';cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle='#1c2430';
     cx.font=fn+'px '+PC.MF;text(name[0],-(w1+w2)/2,0);cx.font='italic '+fn+'px '+PC.MF;text(name[1],-(w1+w2)/2+w1,0);cx.restore();
   };
-  axis([[0,'0.10'],[.5,'0.35'],[1,'0.60']],x=>P(x,yc,0),unit(P(.5,YM-yc,0),P(.5,yc,0)),unit(P(0,yc,0),P(1,yc,0)),['Consumer ','C']);
-  axis([[0,'0.48'],[(.8-QP0)/(QC1-QC0),'0.80'],[YM,'1.10']],y=>P(xp,y,0),unit(P(1-xp,YM/2,0),P(xp,YM/2,0)),unit(P(xp,0,0),P(xp,YM,0)),['Predator ','P']);
-  cx.strokeStyle='#4f5b69';cx.lineWidth=1.4;cx.beginPath();cx.moveTo(b[0],b[1]);cx.lineTo(tp[0],tp[1]);cx.stroke();
+  axis([[0,'0.10'],[.5,'0.35'],[1,'0.60']],x=>P(x,yc,FL),unit(P(.5,YM-yc,FL),P(.5,yc,FL)),unit(P(0,yc,FL),P(1,yc,FL)),['Consumer ','C']);
+  axis([[0,'0.48'],[(.8-QP0)/(QC1-QC0),'0.80'],[YM,'1.10']],y=>P(xp,y,FL),unit(P(1-xp,YM/2,FL),P(xp,YM/2,FL)),unit(P(xp,0,FL),P(xp,YM,FL)),['Predator ','P']);
+  // the vertical axis, broken between 0 and min U, where the scale changes: two short slanted strokes across a gap
+  const mb=P(e[1],e[2],FL/2),ux=tp[0]-b[0],uy=tp[1]-b[1],ul=Math.hypot(ux,uy)||1,dxu=ux/ul,dyu=uy/ul,gp=3.5,sl=6;
+  cx.strokeStyle='#4f5b69';cx.lineWidth=1.4;cx.beginPath();cx.moveTo(b[0],b[1]);cx.lineTo(mb[0]-gp*dxu,mb[1]-gp*dyu);cx.moveTo(mb[0]+gp*dxu,mb[1]+gp*dyu);cx.lineTo(tp[0],tp[1]);
+  for(const k of[-1,1]){const cx0=mb[0]+k*gp*dxu,cy0=mb[1]+k*gp*dyu;cx.moveTo(cx0-sl,cy0+sl*.45);cx.lineTo(cx0+sl,cy0-sl*.45);}
+  cx.stroke();
+  {const p=P(e[1],e[2],FL);cx.textAlign='right';cx.font=fs+'px '+PC.MF;cx.strokeStyle=ink;cx.lineWidth=1.2;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(p[0]-7,p[1]);cx.stroke();
+    cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=ink;text('0',p[0]-11,p[1]);}
   cx.textAlign='right';cx.font=fs+'px '+PC.MF;
-  TICKS.forEach((t,k)=>{const p=P(e[1],e[2],zOf(t[0])),cut=cutMode!=='none'&&k<4,col=cut?BLUE:ink;
+  TICKS.forEach((t,k)=>{const p=P(e[1],e[2],zOf(t[0])),cut=cuts&&k<4,col=cut?BLUE:ink;
     cx.strokeStyle=col;cx.lineWidth=cut?1.8:1.2;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(p[0]-7,p[1]);cx.stroke();
     cx.font=(cut&&k===level?'bold ':'')+fs+'px '+PC.MF;cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=col;text(t[1],p[0]-11,p[1]);
     if(cut&&k===level){const x=p[0]-17-cx.measureText(t[1]).width,h=fs*.36;cx.beginPath();cx.moveTo(x,p[1]);cx.lineTo(x-h*1.5,p[1]-h);cx.lineTo(x-h*1.5,p[1]+h);cx.closePath();cx.fill();}});
@@ -6484,7 +6483,7 @@ function start(){
       .catch(()=>{loadingU=null;failU='The safety function '+lost;notes();});}
   notes();
 }
-$('cutSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setCuts(b.dataset.cuts);});
+$('cutSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setCuts(b.dataset.cuts==='1');});
 // On a phone the plot above the panel shows the safety function or, with the button, the controlled trajectory
 // in phase space; on a large screen both are shown side by side and the button is hidden
 function setOrb(on){$('root').classList.toggle('orb',on);$('orb').classList.toggle('on',on);$('orb').setAttribute('aria-pressed',on);$('orb').textContent=on?'Back to the section':'Controlled orbit in phase space';_refresh();}
@@ -6494,7 +6493,7 @@ $('reset1').addEventListener('click',VS.reset);$('reset').addEventListener('clic
 $('unc').addEventListener('click',()=>{showUnc=!showUnc;$('unc').textContent=(showUnc?'Hide':'Show')+' uncontrolled trajectory';$('unc').setAttribute('aria-pressed',showUnc);
   if(gUnc)gUnc.visible=showUnc;VT.draw();});
 $('new').addEventListener('click',()=>{if(!SS){start();return;}seed0=Date.now()%2147483646+1;newTraj();});
-$('u0').addEventListener('change',e=>{level=+e.target.value;applyCuts();if(SS)newTraj();VS.draw();});
+$('u0').addEventListener('change',e=>{level=+e.target.value;markLevel();if(SS)newTraj();VS.draw();});
 
 function guideM(){
   const mob=PC.isMobile(),L=mob?'Top':'Left',R=mob?'Bottom':'Right',g=PC.gt,G=PC.guideText,u=g("u_0","u₀"),xi=g("\\xi_0","ξ₀");
@@ -6509,8 +6508,8 @@ ${G.eq("q","f")}
 <h3>What is drawn and how it was obtained</h3>
 <p><b>${L}.</b> The safety function ${g("U(C,P)","U(C, P)")} on the region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}: for each crossing point, the smallest control bound that avoids the extinction of the predator forever, whatever the disturbances. It was computed beforehand on a grid of 4001 × 4961 points with the recursion</p>
 ${G.recur("q")}
-<p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The numbers on the vertical axis are ${g("U","U")} in units of ${g("10^{-3}","0.001")}: 2.61 stands for ${g("U=0.00261")}. The height grows as ${g("\\log\\left[1+(U-\\min U)/10^{-4}\\right]","log[1 + (U − min U)/0.0001]")}, which opens up the lowest values, where the safe sets are. The surface is drawn up to ${g("U=0.018")}, a little above its highest value inside the outer wall, 0.0154, on the crest of the spiral, so that it is seen that nothing inside is cut: higher up there is only the outer wall, which would hide the safe sets.</p>
-<p><b>Selected safe set</b> cuts the surface at the height of the selected bound ${u}, marked on the vertical axis: the cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")}. <b>All safe sets</b> shows at once the four cuts, those of ${g("u_0=0.00261")}, 0.003, 0.004 and 0.008, so it is seen how the safe set grows with ${u}; the plane of the selected one is tinted in a very light grey. The lowest bound is the smallest one with safe points in both parts of the plane, and three of the four bounds are not larger than ${xi}. Below the highest cut the surface is drawn as glass, so that the cuts are seen inside it: fainter on the outer wall, more solid on the walls inside it, the tubes that rise through the safe sets. <b>Only U</b> shows the surface alone.</p>
+<p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The numbers on the vertical axis are ${g("U","U")} in units of ${g("10^{-3}","0.001")}: 2.61 stands for ${g("U=0.00261")}. The height grows as ${g("\\log\\left[1+(U-\\min U)/10^{-4}\\right]","log[1 + (U − min U)/0.0001]")}, which opens up the lowest values, where the safe sets are. The axis starts at ${g("U=0")}: the empty space below the lowest point of the surface, ${g("\\min U\\approx 0.00261","min U ≈ 0.00261")}, holds the bounds for which there is no safe set. Between 0 and 2.61 the scale changes, and the axis is broken there. The surface is drawn up to ${g("U=0.018")}, a little above its highest value inside the outer wall, 0.0154, on the crest of the spiral, so that it is seen that nothing inside is cut: higher up there is only the outer wall, which would hide the safe sets.</p>
+<p><b>Show safe sets</b> cuts the surface at four heights. Each cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of one control bound, ${g("u_0=0.00261")}, 0.003, 0.004 and 0.008, so the safe set grows with ${u}. The lowest one is the smallest bound with safe points in both parts of the plane, and three of the four bounds are not larger than ${xi}. Below the highest cut the surface is drawn as glass, so that the cuts are seen inside it: fainter on the outer wall, more solid on the walls inside it, the tubes that rise through the safe sets. The four are always shown, all in the same blue: the plane of the selected one is tinted in a very light grey and its bound is marked on the vertical axis. <b>Only U</b> shows the surface alone.</p>
 <p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>. It starts at a point of the selected safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}, and a random choice shows how widely the controlled trajectories can spread. The <b>red points</b> are where it leaves the plane after each correction, always inside the blue set, and zooming in shows the corrections as short red segments. It is integrated here, in your browser. Above the picture, the largest control used. The two discs show the size of ${xi} and ${u}.</p>
 <p><b>Why the red points are on one side only.</b> The trajectory crosses the plane twice in every turn, but only one of the two crossings is a return of the map ${g("f","f")}: the one made in the sense in which the trajectory started. There it receives the disturbance and the control, and that is where the red points are. The other crossing of each turn is made in the opposite sense, in the other part of the plane: nothing is done there, so no red points appear on that side. For the same reason the safe set has two separate parts, one for each sense, on either side of the line ${g("C\\approx 0.407","C ≈ 0.407")} where the trajectories are tangent to the plane. A trajectory that starts in the other part is corrected only there.</p>
 <p><b>Show uncontrolled trajectory</b> adds, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind at the same crossings, but no control. After a few turns the predator dies out and the trajectory leaves through the floor of the box.</p>
