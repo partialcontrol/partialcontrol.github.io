@@ -3191,9 +3191,12 @@ function simControlled(){
     const ey=S.dist*(2*Math.random()-1);
     const ex=(2*Math.random()-1)*Math.sqrt(Math.max(0,S.dist*S.dist-ey*ey));
     const xd=x2+ex,yd=y2+ey;
-    let mind=Infinity,mx=xd,my=yd;
-    for(const p of sp){const d2=(p.x-xd)**2+(p.y-yd)**2;if(d2<mind){mind=d2;mx=p.x;my=p.y;}}
-    x=mx;y=my;
+    // the control: a point of the safe set at random among those within u0 of the disturbed point (each one within
+    // reach replaces the choice with probability one over those seen so far); if the grid leaves none, the nearest
+    let mind=Infinity,mx=xd,my=yd,n=0;const u2=S.ctrl*S.ctrl;x=NaN;
+    for(const p of sp){const d2=(p.x-xd)**2+(p.y-yd)**2;if(d2<mind){mind=d2;mx=p.x;my=p.y;}
+      if(d2<=u2&&Math.random()*++n<1){x=p.x;y=p.y;}}
+    if(!n){x=mx;y=my;}
   }
   S.orbits.ctrl={x:ox,y:oy};
   $("statusBar").textContent=`Controlled orbit: ${ox.length} pts`;
@@ -4356,7 +4359,7 @@ ${G.eq("q","f")}
 <p>Here ${g("q=(x,y)","q = (x, y)")}. ${G.bounds("q","f")} Both are bounded in Euclidean norm: the red and blue discs in the corner of the plot show their size. ${G.aim}</p>`;
   const viewS=`<h3>What is drawn: the safe set</h3>
 <p>The <b>blue points</b> are the safe set for the ${XI0} and ${U0} of the panel: the points of ${Q} whose orbit can be kept in ${Q} forever, whatever the disturbance does. It is computed here with the Sculpting Algorithm on a grid of ${S.N} × ${S.N} points of ${Q}: ${G.sculpt}. If nothing remains, ${U0} is too small.</p>
-<p><b>Controlled</b> draws an orbit (amber) in which, after each iteration and its disturbance, the control returns the point to the safe set. <b>Uncontrolled</b> draws an orbit with the disturbance and no control (black), until it leaves ${Q}. <b>Chaotic saddle</b> (green) draws the points that stay in ${Q} with no disturbance and no control.</p>
+<p><b>Controlled</b> draws an orbit (amber) in which, after each iteration and its disturbance, the control takes the point to a point of the safe set chosen at random among those within reach, at a distance of at most ${g("u_0","u₀")}. <b>Uncontrolled</b> draws an orbit with the disturbance and no control (black), until it leaves ${Q}. <b>Chaotic saddle</b> (green) draws the points that stay in ${Q} with no disturbance and no control.</p>
 <p><b>Zoom.</b> Drag a rectangle, turn the wheel or pinch. <b>Back</b> and <b>Full view</b> appear at the bottom of the plot once you zoom.</p>`;
   const nU=uParams().N;
   const viewU=`<h3>What is drawn: the safety function</h3>
@@ -5892,20 +5895,22 @@ return[sx+(dt/6)*(d1x+2*d2x+2*d3x+d4x),
 sy+(dt/6)*(d1y+2*d2y+2*d3y+d4y),
 sz+(dt/6)*(d1z+2*d2z+2*d3z+d4z)];}
 
-// The nearest point of the safe set to (xd,yd). It lies within u0, or a little beyond when the grid leaves none within
-// reach (the set is known at its points only). The grid is searched in squares that grow around the point, up to
-// the one that cannot hold anything nearer.
-function nearSafe(xd,yd){
-var band=SS.band,jc=Math.max(0,Math.min(N-1,Math.round((xd-xV[0])/dxG))),ic=Math.max(0,Math.min(N-1,Math.round((yd-yV[0])/dxG)));
-var bD=1e30,bx=NaN,by=NaN,rMax=Math.ceil(Math.max(U0,Math.abs(xd)-3,Math.abs(yd)-3)/dxG)+4;
-function see(i,j){if(i<0||i>=N||j<0||j>=N||band[i*N+j]>level)return;
-var d2=(xV[j]-xd)*(xV[j]-xd)+(yV[i]-yd)*(yV[i]-yd);if(d2<bD){bD=d2;bx=xV[j];by=yV[i];}}
-for(var r=0;r<=rMax;r++){
-if(bD<1e30&&(r-1)*dxG*(r-1)*dxG>bD)break;
-if(r===0){see(ic,jc);continue;}
-for(var k=-r;k<=r;k++){see(ic-r,jc+k);see(ic+r,jc+k);}
-for(var k=-r+1;k<r;k++){see(ic+k,jc-r);see(ic+k,jc+r);}}
-return bD<1e30?[bx,by,true]:[NaN,NaN,false];}
+// The control: a point of the safe set chosen at random (with rnd) among those within reach of (xd,yd), that is, at a
+// distance of at most u0, as in the McCann-Yodzis view. Any of them will do: what matters is not to spend little control
+// but never to need more than u0. If the grid leaves none within reach (the set is known at its points only), the
+// nearest one, a little beyond.
+function control(xd,yd,rnd){
+var band=SS.band,jc=Math.round((xd+3)/dxG),ic=Math.round((yd+3)/dxG),rad=Math.ceil(U0/dxG)+3,u2=U0*U0;
+var i0=Math.max(0,ic-rad),i1=Math.min(N-1,ic+rad),j0=Math.max(0,jc-rad),j1=Math.min(N-1,jc+rad),n=0,best=Infinity,bi=-1,bj=-1;
+for(var i=i0;i<=i1;i++){var dy=yV[i]-yd,row=i*N;
+for(var j=j0;j<=j1;j++){if(band[row+j]>level)continue;
+var dx=xV[j]-xd,d2=dx*dx+dy*dy;if(d2<=u2)n++;if(d2<best){best=d2;bi=i;bj=j;}}}
+if(bi<0)return[NaN,NaN,false];
+if(n){var k=Math.floor(rnd()*n);                          // the k-th of the n points within reach
+pick:for(var i=i0;i<=i1;i++){var dy=yV[i]-yd,row=i*N;
+for(var j=j0;j<=j1;j++){if(band[row+j]>level)continue;
+var dx=xV[j]-xd;if(dx*dx+dy*dy<=u2&&k--===0){bi=i;bj=j;break pick;}}}}
+return[xV[bj],yV[bi],true];}
 
 // The point where a step of the integration, from (ox,oy,oz) to (sx,sy,sz), crosses the section: the step is made again
 // with the part of dt that ends on the plane (found by the secant method), as in the map P computed beforehand
@@ -5931,7 +5936,7 @@ if(aw&&oz>ZS&&sz<=ZS){
 var q=cross(ox,oy,oz,sx,sy,sz,dtT),xi=q[0],yi=q[1];seg.push(xi,yi,ZS);
 var ang=sr()*2*Math.PI,rad=XI0*Math.sqrt(sr());
 var xd=xi+rad*Math.cos(ang),yd=yi+rad*Math.sin(ang);
-var ns=nearSafe(xd,yd);
+var ns=control(xd,yd,sr);
 if(!ns[2]){traj.push(seg);break;}
 ctrl.push(xi,yi,xd,yd,ns[0],ns[1]);xc=ns[0];yc=ns[1];found=true;break;}
 if(sx*sx+sy*sy+sz*sz>1e6)break;}
@@ -6149,7 +6154,7 @@ ${G.eq("q","P")}
 <p>${G.bounds("q","P")} Both act on the plane. Between two crossings the system evolves on its own. Both bounds move with sliders. ${xi} takes ${XIS.length} values, from ${XIS[0]} to ${XIS[XIS.length-1]}. For each of them ${u} goes, in steps of about 3.5 %, from the lowest bound with a safe set up to 0.05${SS?': from '+fmt(SS.lev[0])+' for '+g("\\xi_0="+XI0,"ξ₀ = "+XI0):''}.</p>
 <h3>What is drawn and how it was obtained</h3>
 ${pView==='U'?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")}, the square ${g("[-3,3]\\times[-3,3]")} of the section, with the safe set of the ${xi} and ${u} of the sliders in <b>blue</b>. It contains the crossing points from which the trajectory can be kept away from ${Cp} and ${Cm} forever. The safe sets were computed beforehand on a grid of ${n} × ${n} points (a finer one for the two smallest ${xi}). First the map ${g("P","P")}: from each grid point the Lorenz equations are integrated until the next crossing. Then, for each ${xi} and each ${u} of the sliders, the safe set, with the Sculpting Algorithm: ${G.sculpt}. The discs show the size of ${xi} and ${u}.</p>
-${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, 100 crossings long, in <b>amber</b>, integrated here. It starts at a point of the safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives the disturbance and the control, which takes it to the nearest point of the safe set: the short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
+${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, 100 crossings long, in <b>amber</b>, integrated here. It starts at a point of the safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}. The short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
 <h3>Orbits</h3>
 <p><b>Controlled</b> starts a new controlled trajectory at a random point of the safe set. <b>Uncontrolled</b> draws, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind, but no control: sooner or later it stops coming back to the section and spirals into ${Cp} or ${Cm}. On the section, its crossing points are joined by arrows. Each press draws another one from the same point. <b>Chaotic saddle</b> shows, in <b>green</b>, the points of ${g("Q","Q")} whose trajectory stays in ${g("Q","Q")} with no disturbance and no control: the set that an uncontrolled trajectory follows for a while before it escapes. It was computed beforehand: of 260,000 points of ${g("Q","Q")} taken at random, those that stay in ${g("Q","Q")} for 20 returns, drawn where they are after the first 10${SAD?' ('+(SAD.length/2).toLocaleString('en-US')+' points)':''}. <b>Clear</b> removes the trajectories and the saddle.</p>
 <h3>What you can change</h3>
