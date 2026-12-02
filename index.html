@@ -608,12 +608,11 @@ body.guide-push #guide{box-shadow:none}
 #m3-root .m3-ctl .seg button{height:30px;font-size:14.5px;padding:0 12px}
 /* the box of the bounds, as in the 2D maps: each bound with its slider, side by side on a large screen */
 :is(#p3-root,#m3-root) .p3-sdc .dc-rows{flex:1 0 100%;min-width:0}
-#m3-root .m3-sorb .mob-orbit-row{margin:0}
-#m3-root .m3-sorb .btn.on{background:var(--bg);border-color:#aab4c2;box-shadow:inset 0 1px 2px rgba(28,36,48,.12)}
-@media(min-width:821px){#m3-root .m3-sorb{order:2}#m3-root .m3-sorb .mob-orbit-row{flex:1 0 100%}}
-@media(max-width:820px){#m3-root .m3-ctl .seg button{height:28px;font-size:13.5px;padding:0 10px}#m3-root .m3-sorb{order:1}}
-/* the Lorenz view has only the box of the bounds: on a phone it takes the whole width, one bound beside the other */
-@media(max-width:820px){#p3-root .p3-sdc{flex:1 0 100%}#v2d #p3-root .dc-rows{display:flex;gap:14px}#v2d #p3-root .dc-rows .param-row{flex:1;min-width:0;margin:0}}
+/* the Orbits box, the same in the two views of the Poincaré sections: on a phone on the left, the box of the bounds on the right */
+:is(#p3-root,#m3-root) .m3-sorb .mob-orbit-row{margin:0}
+:is(#p3-root,#m3-root) .m3-sorb .btn.on{background:var(--bg);border-color:#aab4c2;box-shadow:inset 0 1px 2px rgba(28,36,48,.12)}
+@media(min-width:821px){:is(#p3-root,#m3-root) .m3-sorb{order:2}:is(#p3-root,#m3-root) .m3-sorb .mob-orbit-row{flex:1 0 100%}}
+@media(max-width:820px){#m3-root .m3-ctl .seg button{height:28px;font-size:13.5px;padding:0 10px}:is(#p3-root,#m3-root) .m3-sorb{order:1}}
 </style>
 </head>
 <body>
@@ -879,6 +878,16 @@ body.guide-push #guide{box-shadow:none}
             <div class="mob-param-label"><span class="vlbl u"><span data-tex="u_0">u₀</span> =</span><output id="p3-u0v" class="val" for="p3-u0">0.07</output></div>
             <input id="p3-u0" type="range" min="0" max="80" step="1" value="0" aria-label="Control bound">
           </div>
+        </div>
+      </div>
+      <div class="p3-sec m3-sorb"><span class="sec-title">Orbits</span>
+        <div class="mob-orbit-row">
+          <button id="p3-ctrlBtn" class="btn"><i class="dot" style="background:var(--ctrl)"></i>Controlled</button>
+          <button id="p3-uncBtn" class="btn"><i class="dot" style="background:var(--unctrl)"></i>Uncontrolled</button>
+        </div>
+        <div class="mob-orbit-row">
+          <button id="p3-sadBtn" class="btn" aria-pressed="false"><i class="dot sq" style="background:#129650"></i>Chaotic saddle</button>
+          <button id="p3-clrBtn" class="btn">Clear</button>
         </div>
       </div>
       <button id="p3-orb" class="btn p3-orb" aria-pressed="false">Controlled orbit in phase space</button>
@@ -3887,7 +3896,7 @@ SF.src={on:()=>S.view==="U",data:()=>{const U=S.U;return U&&U.done&&U.key===uKey
   // room: pixels that the title and the buttons take at the top and at the foot of the picture (on a large screen the buttons are at the top)
   room:()=>{const t=$("plotTitle").offsetHeight;return PC.isMobile()?[t,50]:[t+SF_CTL,14];},
   // the orbits of the Orbits box; loose: an orbit drawn as points alone, with no lines
-  orbits:()=>({ctrl:S.orbits.ctrl,unctrl:S.orbits.unctrl,saddle:S.saddle,hide:S._hideTransient,loose:S.mapName==="henon_saddle"})};
+  orbits:()=>({ctrl:S.orbits.ctrl,unctrl:S.orbits.unctrl,saddle:S.saddle,hide:S._hideTransient,loose:S.mapName==="henon_saddle",red:false})};
 const SF_SRC2D=SF.src,SF_HOME={el:$("surf"),parent:$("surf").parentNode,next:$("surf").nextSibling};
 function sfUse(src,host,next){
   if(SF.src!==src){SF.src=src;SF.data=null;SF.fitted=false;SF.shape="";}
@@ -4069,12 +4078,13 @@ function sfOrbits(){
           l.renderOrder=ghost?7:6;l.frustumCulled=false;g.add(l);}}
     }
     sfDots(g,pos,i0,PC.UNCTRL,(o.loose?7:3.8)*k);
-    if(!o.hide)sfDots(g,pos.slice(0,3),0,"#555",8*k);     // where it starts
+    if(!o.hide&&!o.red)sfDots(g,pos.slice(0,3),0,"#555",8*k);     // where it starts
   }
   if(o.ctrl){
     const c=o.ctrl,n=c.x.length,i0=o.hide?Math.floor(n/2):0,pos=put(n,i=>c.x[i],i=>c.y[i]);
-    sfDots(g,pos,i0,PC.CTRL,(n>500?4.4:6)*k);
-    if(!o.hide)sfDots(g,pos.slice(0,3),0,"#999",8*k);
+    // red: the points where a trajectory of a flow leaves its section after each correction, drawn in red in every picture
+    sfDots(g,pos,i0,o.red?"#dc2626":PC.CTRL,(o.red?4.4:n>500?4.4:6)*k);
+    if(!o.hide&&!o.red)sfDots(g,pos.slice(0,3),0,"#999",8*k);
   }
   if(o.saddle){const s=o.saddle;sfDots(g,put(s.length/2,i=>s[2*i],i=>s[2*i+1]),0,"#129650",2.4*k,true);}
 }
@@ -5618,7 +5628,11 @@ const Cm=[-Cp[0],-Cp[1],RP-1];
 //  STATE
 // =========================================================================
 var N,dxG,xV,yV,XI0,U0;   // grid of the safe sets on screen and the two bounds
-var fTraj,cPts;
+// The trajectories: start, the point of the safe set where they begin; the controlled one (fTraj, its flights; cPts, for
+// each crossing, the point of arrival, the disturbed point and the point after the control) and the uncontrolled one
+// (uTraj, its flights; uPts, the points of the section from which they start); oC and oU, their points for the surface
+var start=null,cseed=42,useed=7,showC=true,showU=false,fTraj,cPts,uTraj=null,uPts=null,oC=null,oU=null;
+var showSad=false,SAD=null,loadingS=null;
 // 3D camera — CLOSE-UP view
 var az=-40*Math.PI/180, el=25*Math.PI/180, vD=55, tx=0, ty=0, tz=19;
 var dpr=window.devicePixelRatio||1;
@@ -5678,12 +5692,45 @@ function useSets(ss,k){
   $('u0').max=ss.K-1;$('u0').value=level;
   apply();puStatus();PC.refreshGuide();
 }
-// The safe set of the bounds of the sliders and a controlled trajectory in it, in every picture
+// The safe set of the bounds of the sliders and the trajectories on screen, computed again in it, in every picture
 function apply(){
   if(!SS)return;
   U0=SS.lev[level];$('u0v').textContent=fmt(U0);
-  computeTraj(100);texts();notes();
-  drawSS();draw3D();PC.surf.sync();
+  // the trajectories start at a point of the safe set: the one they had, or the nearest to it (at first, to (0, 0.3))
+  if(!start||!safeAt(start[0],start[1]))start=nearestSafe(start?start[0]:0,start?start[1]:.3);
+  trajs();
+}
+function trajs(){
+  fTraj=cPts=uTraj=uPts=oC=oU=null;
+  if(showC)computeTraj(100);if(showU)computeUnc(100);
+  texts();notes();drawSS();draw3D();PC.surf.sync();
+}
+function safeAt(x,y){const j=Math.round((x+3)/dxG),i=Math.round((y+3)/dxG);return i>=0&&i<N&&j>=0&&j<N&&SS.band[i*N+j]<=level;}
+function nearestSafe(x,y){
+  const band=SS.band;let bD=1e30,b=null;
+  for(let i=0;i<N;i++){const dy=yV[i]-y,row=i*N;if(dy*dy>=bD)continue;
+    for(let j=0;j<N;j++){if(band[row+j]>level)continue;const dx=xV[j]-x,d2=dx*dx+dy*dy;if(d2<bD){bD=d2;b=[xV[j],yV[i]];}}}
+  return b;
+}
+// Orbits. Controlled: a new controlled trajectory from a point of the safe set chosen at random (an uncontrolled one
+// on screen follows it there). Uncontrolled: another uncontrolled trajectory from the same point.
+const newSeed=()=>Date.now()%2147483646+1;
+function newCtrl(){
+  if(!SS)return;const band=SS.band;let s=newSeed();
+  for(let t=0;t<200000;t++){s=(s*16807)%2147483647;const q=Math.floor((s-1)/2147483646*N*N);if(band[q]<=level){start=[xV[q%N],yV[(q-q%N)/N]];break;}}
+  cseed=newSeed();showC=true;trajs();
+}
+function newUnc(){if(!SS||!start)return;useed=newSeed();showU=true;trajs();}
+function clearOrbits(){showC=showU=false;setSad(false);trajs();}
+// Chaotic saddle: points of Q that stay in Q for 20 returns with no disturbance and no control, after the first 10
+// of them, computed beforehand (each coordinate as a fraction of the side of Q in 16 bits)
+function setSad(on){
+  showSad=on;$('sadBtn').classList.toggle('on',on);$('sadBtn').setAttribute('aria-pressed',on);
+  if(on&&!SAD&&!loadingS&&typeof DecompressionStream!=='undefined')
+    loadingS=fetchBin('lorenz/saddle.bin.gz').then(buf=>{const n=new DataView(buf).getUint32(4,true),q=new Uint16Array(buf,8,2*n);
+        SAD=new Float32Array(2*n);for(let i=0;i<2*n;i++)SAD[i]=-3+6*q[i]/65535;loadingS=null;if(SS){drawSS();draw3D();PC.surf.sync();}PC.refreshGuide();})
+      .catch(()=>{loadingS=null;setSad(false);});
+  if(SS){drawSS();draw3D();PC.surf.sync();}
 }
 function texts(){
   $('si').textContent=loadK>=0&&SS?'loading ξ₀ = '+XIS[loadK]:SS?SS.count[level].toLocaleString()+' safe points':'';
@@ -5726,14 +5773,9 @@ for(var k=-r+1;k<r;k++){see(ic+k,jc-r);see(ic+k,jc+r);}}
 return bD<1e30?[bx,by,true]:[NaN,NaN,false];}
 
 function computeTraj(nC){
-// Start: safe-set point nearest (0, 0.3)
-fTraj=null;cPts=null;
-var bD=1e30,bx=NaN,by=NaN,band=SS.band;
-for(var i=0;i<N;i++)for(var j=0;j<N;j++){
-if(band[i*N+j]>level)continue;var d2=xV[j]*xV[j]+(yV[i]-.3)*(yV[i]-.3);
-if(d2<bD){bD=d2;bx=xV[j];by=yV[i];}}
-if(isNaN(bx))return;
-var traj=[],ctrl=[],xc=bx,yc=by,seed=42;
+fTraj=null;cPts=null;oC=null;if(!start)return;
+var bx=start[0],by=start[1];
+var traj=[],ctrl=[],xc=bx,yc=by,seed=cseed;
 function sr(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646;}
 var dtT=.002,mxS=30000,stK=Math.max(1,Math.round(.006/dtT));
 for(var nc=0;nc<nC;nc++){
@@ -5750,11 +5792,35 @@ var xi=ox+al*(sx-ox),yi=oy+al*(sy-oy);seg.push(xi,yi,ZS);
 var ang=sr()*2*Math.PI,rad=XI0*Math.sqrt(sr());
 var xd=xi+rad*Math.cos(ang),yd=yi+rad*Math.sin(ang);
 var ns=nearSafe(xd,yd);
-if(!ns[2]){traj.push(seg);fTraj=traj;cPts=ctrl;return;}
+if(!ns[2]){traj.push(seg);break;}
 ctrl.push(xi,yi,xd,yd,ns[0],ns[1]);xc=ns[0];yc=ns[1];found=true;break;}
 if(sx*sx+sy*sy+sz*sz>1e6)break;}
 traj.push(seg);if(!found)break;}
-fTraj=traj;cPts=ctrl;}
+fTraj=traj;cPts=ctrl;
+var n=ctrl.length/6,ox=new Array(n),oy=new Array(n);for(var i=0;i<n;i++){ox[i]=ctrl[i*6+4];oy[i]=ctrl[i*6+5];}
+oC={x:ox,y:oy};}
+// Uncontrolled trajectory: from the same point, with disturbances of the same kind and no control. It goes on until it
+// stops coming back to the section, when it spirals into one of the fixed points.
+function computeUnc(nC){
+uTraj=null;uPts=null;oU=null;if(!start)return;
+var traj=[],pts=[],xc=start[0],yc=start[1],seed=useed;
+function sr(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646;}
+var dtT=.002,mxS=9000,stK=Math.max(1,Math.round(.006/dtT));
+for(var nc=0;nc<nC;nc++){
+var sx=xc,sy=yc,sz=ZS,aw=false,found=false,seg=[sx,sy,sz];pts.push(xc,yc);
+for(var st=0;st<mxS;st++){
+var ox=sx,oy=sy,oz=sz;
+var r=rk4(sx,sy,sz,dtT);sx=r[0];sy=r[1];sz=r[2];
+if(st>0&&st%stK===0)seg.push(sx,sy,sz);
+if(!aw&&Math.abs(sz-ZS)>1.5)aw=true;
+if(aw&&oz>ZS&&sz<=ZS){
+var al=(ZS-oz)/(sz-oz),xi=ox+al*(sx-ox),yi=oy+al*(sy-oy);seg.push(xi,yi,ZS);
+var ang=sr()*2*Math.PI,rad=XI0*Math.sqrt(sr());xc=xi+rad*Math.cos(ang);yc=yi+rad*Math.sin(ang);found=true;break;}
+if(sx*sx+sy*sy+sz*sz>1e6)break;}
+traj.push(seg);if(!found)break;}
+uTraj=traj;uPts=pts;
+var n=pts.length/2,ux=[],uy=[];for(var i=0;i<n;i++){if(Math.abs(pts[2*i])<=3&&Math.abs(pts[2*i+1])<=3){ux.push(pts[2*i]);uy.push(pts[2*i+1]);}}
+oU={x:ux,y:uy,escaped:false};}
 
 // =========================================================================
 //  DRAW SAFE SET (Panel 1)
@@ -5789,16 +5855,24 @@ PC.mtext(cx,lx+XI0*sc+7,ly-5,16,['i:\u03BE','S:0','r: = '+XI0]);
 cx.beginPath();cx.ellipse(lx,ly+14,U0*sc,U0*sy,0,0,2*Math.PI);
 cx.fillStyle='rgba(120,128,140,.22)';cx.fill();cx.strokeStyle='#6b7380';cx.lineWidth=1.5;cx.stroke();
 cx.fillStyle='#3c4450';PC.mtext(cx,lx+U0*sc+7,ly+19,16,['i:u','S:0','r: = '+fmt(U0)]);
-// Controlled trajectory points on safe set (red dots)
-if(cPts&&!PC.isMobile()){
-var nCtrl=cPts.length/6;
-function toSX(v){return m+(v+3)/6*pW;}
-function toSY(v){return m+(3-v)/6*pH;}
-cx.fillStyle='#dc2626';
-for(var i=0;i<nCtrl;i++){
-var sx1=toSX(cPts[i*6+4]),sy1=toSY(cPts[i*6+5]);
-cx.beginPath();cx.arc(sx1,sy1,2,0,2*Math.PI);cx.fill();
-}}
+// The points of the trajectories on the section and the chaotic saddle, inside the frame
+function toSX(v){return ml+(v+3)/6*pW;}
+function toSY(v){return mt+(3-v)/6*pH;}
+cx.save();cx.beginPath();cx.rect(ml,mt,pW,pH);cx.clip();
+// uncontrolled trajectory: the points from which its flights start, in black, joined by arrows
+if(uPts){var q=uPts,nq=q.length/2;
+cx.strokeStyle='rgba(0,0,0,.6)';cx.fillStyle='rgba(0,0,0,.8)';cx.lineWidth=1.4;
+for(var i=0;i<nq-1;i++){var x1=toSX(q[2*i]),y1=toSY(q[2*i+1]),x2=toSX(q[2*i+2]),y2=toSY(q[2*i+3]),dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy);
+cx.beginPath();cx.moveTo(x1,y1);cx.lineTo(x2,y2);cx.stroke();
+if(len>4){var ux=dx/len,uy=dy/len,hs=Math.min(6,len*.3);cx.beginPath();cx.moveTo(x2,y2);cx.lineTo(x2-hs*ux+hs*.4*uy,y2-hs*uy-hs*.4*ux);cx.lineTo(x2-hs*ux-hs*.4*uy,y2-hs*uy+hs*.4*ux);cx.closePath();cx.fill();}}
+cx.fillStyle=PC.UNCTRL;for(var i=0;i<nq;i++){cx.beginPath();cx.arc(toSX(q[2*i]),toSY(q[2*i+1]),2.2,0,2*Math.PI);cx.fill();}}
+// controlled trajectory: in red, where it leaves the section after each correction
+if(cPts){var nCtrl=cPts.length/6;cx.fillStyle='#dc2626';
+for(var i=0;i<nCtrl;i++){cx.beginPath();cx.arc(toSX(cPts[i*6+4]),toSY(cPts[i*6+5]),2,0,2*Math.PI);cx.fill();}}
+// chaotic saddle, on top
+if(showSad&&SAD){cx.fillStyle='rgba(18,150,80,.95)';var sq=mob?1.3:1.8;
+for(var i=0;i<SAD.length;i+=2)cx.fillRect(toSX(SAD[i])-sq/2,toSY(SAD[i+1])-sq/2,sq,sq);}
+cx.restore();
 }
 
 // =========================================================================
@@ -5832,8 +5906,7 @@ function draw3D(){if(!d3Frame)d3Frame=requestAnimationFrame(function(){d3Frame=0
 function draw3DNow(){
 var c=$('c2'),cx=c.getContext('2d'),W=cW(c),H=cH(c);
 cx.fillStyle='#fdfdfe';cx.fillRect(0,0,W,H);
-if(!fTraj||!fTraj.length){cx.fillStyle='#94a3b8';cx.font='italic 18px '+PC.MF;
-cx.textAlign='center';cx.fillText('No trajectory',W/2,H/2);return;}
+if(!SS)return;
 
 // Tight wireframe box around Lorenz region: x,y in [-15,15], z in [2,38]
 var bxC=[[-15,-15],[15,-15],[15,15],[-15,15]];
@@ -5864,17 +5937,25 @@ for(var i=0;i<N;i+=st)for(var j=0;j<N;j+=st){
 if(band[i*N+j]>level)continue;var p=pr(xV[j],yV[i],ZS,c);if(p[2])cx.rect(p[0]-.8,p[1]-.8,1.6,1.6);}
 cx.fill();}
 
-// Trajectory — skip clipped vertices, restart path after gaps
-cx.strokeStyle='rgba(12,14,18,.62)';cx.lineWidth=0.8;cx.lineJoin='round';
+// Chaotic saddle, on the plane
+if(showSad&&SAD){cx.fillStyle='rgba(18,150,80,.95)';cx.beginPath();
+for(var i=0;i<SAD.length;i+=2){var p=pr(SAD[i],SAD[i+1],ZS,c);if(p[2])cx.rect(p[0]-.7,p[1]-.7,1.4,1.4);}
+cx.fill();}
+
+// Trajectories — skip clipped vertices, restart path after gaps. The uncontrolled one in black, and over it the
+// controlled one in amber
+function path(T,color,lw){
+if(!T)return;cx.strokeStyle=color;cx.lineWidth=lw;cx.lineJoin='round';
 cx.beginPath();
-for(var s=0;s<fTraj.length;s++){
-var seg=fTraj[s],nP=seg.length/3;if(nP<2)continue;
+for(var s=0;s<T.length;s++){
+var seg=T[s],nP=seg.length/3;if(nP<2)continue;
 var pen=false,qx=0,qy=0;
 for(var i=0;i<nP;i++){var p=pr(seg[i*3],seg[i*3+1],seg[i*3+2],c);
 if(!p[2]){pen=false;continue;}
 if(pen&&i<nP-1&&Math.abs(p[0]-qx)+Math.abs(p[1]-qy)<1.2)continue;
 pen?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]);pen=true;qx=p[0];qy=p[1];}}
-cx.stroke();
+cx.stroke();}
+path(uTraj,'rgba(12,14,18,.62)',0.8);path(fTraj,PC.CTRL,1.1);
 
 // Controls (yellow) — clip
 if(cPts){var nCtrl=cPts.length/6;
@@ -5963,7 +6044,9 @@ var pView='S',PU=null;
 const PSRC={on:()=>pView==='U'&&$('root').classList.contains('on'),data:()=>PU,
   plot:()=>{const c=$('c1'),m=48,s=c.clientWidth,host=c.parentNode;
     return{P:{l:c.offsetLeft+m,t:c.offsetTop+m},pw:s-2*m,ph:s-2*m,w:host.clientWidth,h:host.clientHeight};},
-  u0:()=>U0,xi0:()=>XI0,room:()=>[44,50]};   // at the top, room for the buttons, above the box
+  u0:()=>U0,xi0:()=>XI0,room:()=>[44,50],   // at the top, room for the buttons, above the box
+  // the points of the trajectories on the section and the saddle, as in the picture of the safe set
+  orbits:()=>({ctrl:oC,unctrl:oU,saddle:showSad?SAD:null,hide:false,loose:false,red:true})};
 function puStatus(){$('ui').textContent=PU?'min U = '+psig(PU.umin,3):'';}
 function puShow(){if(pView!=='U')return;PC.surf.use(PSRC,$('c1').parentNode);puStatus();}
 function setPView(v){
@@ -5991,9 +6074,11 @@ ${G.eq("q","P")}
 <p>${G.bounds("q","P")} Both act on the plane. Between two crossings the system evolves on its own. Both bounds move with sliders. ${xi} takes ${XIS.length} values, from ${XIS[0]} to ${XIS[XIS.length-1]}. For each of them ${u} goes, in steps of about 3.5 % (7 % for the largest values), from the lowest bound with a safe set to the first one at which every point of ${g("Q","Q")} is safe${SS?': from '+fmt(SS.lev[0])+' to '+fmt(SS.lev[SS.K-1])+' for '+g("\\xi_0="+XI0,"ξ₀ = "+XI0):''}.</p>
 <h3>What is drawn and how it was obtained</h3>
 ${pView==='U'?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")}, the square ${g("[-3,3]\\times[-3,3]")} of the section, with the safe set of the ${xi} and ${u} of the sliders in <b>blue</b>. It contains the crossing points from which the trajectory can be kept away from ${Cp} and ${Cm} forever. The safe sets were computed beforehand on a grid of ${n} × ${n} points. First the map ${g("P","P")}: from each grid point the Lorenz equations are integrated until the next crossing. Then, for each ${xi} and each ${u} of the sliders, the safe set, with the Sculpting Algorithm: ${G.sculpt}. The discs show the size of ${xi} and ${u}.</p>
-${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, 100 crossings long, as a thin black line, integrated here. It flies freely between crossings. At each crossing it receives the disturbance and the control, which takes it to the nearest point of the safe set: the short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
+${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, 100 crossings long, in <b>amber</b>, integrated here. It starts at a point of the safe set and flies freely between crossings. At each crossing it receives the disturbance and the control, which takes it to the nearest point of the safe set: the short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
+<h3>Orbits</h3>
+<p><b>Controlled</b> starts a new controlled trajectory at a random point of the safe set. <b>Uncontrolled</b> draws, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind, but no control: sooner or later it stops coming back to the section and spirals into ${Cp} or ${Cm}. On the section, its crossing points are joined by arrows. Each press draws another one from the same point. <b>Chaotic saddle</b> shows, in <b>green</b>, the points of ${g("Q","Q")} whose trajectory stays in ${g("Q","Q")} with no disturbance and no control: the set that an uncontrolled trajectory follows for a while before it escapes. It was computed beforehand: of 260,000 points of ${g("Q","Q")} taken at random, those that stay in ${g("Q","Q")} for 20 returns, drawn where they are after the first 10${SAD?' ('+(SAD.length/2).toLocaleString('en-US')+' points)':''}. <b>Clear</b> removes the trajectories and the saddle.</p>
 <h3>What you can change</h3>
-<p>The view, <b>Safe set</b> or <b>Safety function</b>. The bounds ${xi} and ${u}, with their sliders. A new ${u} changes the safe set at once. A new ${xi} loads the safe sets computed for it, and ${u} stays as near to its value as they allow. In both cases the trajectory is computed again. In the ${R.toLowerCase()} picture, drag to rotate and turn the wheel to zoom; <b>Reset view</b> returns to the start.</p>`};
+<p>The view, <b>Safe set</b> or <b>Safety function</b>. The bounds ${xi} and ${u}, with their sliders. A new ${u} changes the safe set at once. A new ${xi} loads the safe sets computed for it, and ${u} stays as near to its value as they allow. In both cases the trajectories on screen are computed again. In the ${R.toLowerCase()} picture, drag to rotate and turn the wheel to zoom; <b>Reset view</b> returns to the start.</p>`};
 }
 function puGuide(){
   const g=PC.gt,G=PC.guideText,u=g("u_0","u₀");
@@ -6002,7 +6087,7 @@ ${G.recur("q").replace(/f\(/g,"P(")}
 <p>starting from ${g("U_0=0","U₀ = 0")}. Here it comes from the safe sets computed beforehand: its value at each grid point is the lowest ${u} of the slider whose safe set contains that point. Height and colour show ${g("\\log_{10}U","log10 U")}. The safe set for a bound ${u} is the region ${g("\\{U\\le u_0\\}","{U ≤ u₀}")}, the part of the surface below the grey plane, so one surface holds the safe sets of every ${u}. That of the ${u} of the panel is drawn in <b>blue</b> on the plane, fainter where the surface hides it (<b>Hide safe set</b> removes it). Its lowest value${PU?", here "+g("\\min U="+psig(PU.umin,3),"min U = "+psig(PU.umin,3))+",":""} is the smallest control bound for which a safe set exists. ${g("U","U")} depends on ${g("\\xi_0","ξ₀")} but not on ${u}: a new ${u} only moves the plane. <b>Top view</b> shows the surface from above.</p>`;
 }
 
-function _refresh(){setupC();if(SS)drawSS();if(fTraj)draw3D();if(pView==='U'){puShow();PC.surf.resize();}}
+function _refresh(){setupC();if(SS){drawSS();draw3D();}if(pView==='U'){puShow();PC.surf.resize();}}
 PC.register("poincare",{
   guide:guideP,
   init(){setupC();setupOrbit();
@@ -6013,6 +6098,8 @@ PC.register("poincare",{
     $('xi').addEventListener('input',e=>{xiK=+e.target.value;$('xiv').textContent=String(XIS[xiK]);clearTimeout(xiT);xiT=setTimeout(loadSets,150);});
     $('u0').addEventListener('input',e=>{if(!SS)return;level=Math.max(0,Math.min(SS.K-1,+e.target.value));$('u0v').textContent=fmt(SS.lev[level]);
       if(!lvRaf)lvRaf=requestAnimationFrame(()=>{lvRaf=0;apply();});});
+    $('ctrlBtn').addEventListener('click',newCtrl);$('uncBtn').addEventListener('click',newUnc);
+    $('sadBtn').addEventListener('click',()=>setSad(!showSad));$('clrBtn').addEventListener('click',clearOrbits);
     loadSets();
     // choosing another map returns to the view of the 2D maps
     $('map').addEventListener('change',e=>{const v=e.target.value;e.target.value='lorenz_p';if(v==='lorenz_p')return;
