@@ -546,6 +546,7 @@ input[type=range]:disabled{opacity:.35}
 /* ---------- buttons over a plot: way back from a zoom, views of a 3D picture ---------- */
 .plot-ctl{position:absolute;right:12px;bottom:12px;z-index:6;display:flex;gap:6px}
 .plot-ctl .btn{width:auto;padding:6px 13px;font-size:14.5px;background:rgba(255,255,255,.95);box-shadow:0 1px 3px rgba(28,36,48,.14)}
+.plot-ctl .btn.on{background:var(--bg);border-color:#aab4c2;box-shadow:inset 0 1px 2px rgba(28,36,48,.12)}
 #d2-zoomCtl{right:22px;bottom:54px}
 .p3-main .ph .btn{width:auto;padding:3px 11px;font-size:14px;flex:none}
 .p3-main .ph .pt{margin-right:auto}
@@ -777,7 +778,7 @@ body.guide-push #guide{box-shadow:none}
         <div id="d2-surfLab" class="surf-lab"></div>
         <canvas id="d2-surfBar" class="surf-bar"></canvas>
         <div id="d2-surfMsg" class="surf-msg" hidden></div>
-        <div class="plot-ctl"><button id="d2-surfTop" class="btn">Top view</button><button id="d2-surfReset" class="btn">Reset view</button></div>
+        <div class="plot-ctl"><button id="d2-surfTop" class="btn">Top view</button><button id="d2-surfReset" class="btn">Reset view</button><button id="d2-surfSafe" class="btn" aria-pressed="false">Show safe set</button></div>
       </div>
       <input id="d2-qXmin" class="q-edit" aria-label="Q: x minimum">
       <input id="d2-qXmax" class="q-edit" aria-label="Q: x maximum">
@@ -3861,7 +3862,7 @@ function u2dSafety(Nx,Ny,imgX,imgY,inQ,dx,dy,xi0,corners,onProgress){
 //  plot: seen from above the surface falls exactly on that plot.
 // ---------------------------------------------------------------------------
 const SF={state:"idle",R:null,scene:null,cam:null,root:null,mesh:null,grid:null,plane:null,edge:null,
-  data:null,box:null,tgt:null,az:-1.25,el:0.5,hh:60,asp:1,mode:"home",shape:"",raf:0,labels:[]};
+  data:null,box:null,tgt:null,az:-1.25,el:0.5,hh:60,asp:1,mode:"home",shape:"",raf:0,labels:[],safe:false,sheet:null,ghost:null,sheetKey:""};
 // What the surface shows comes from a source: the 2D maps or the Lorenz map on the Poincaré section. The element
 // moves to the view that uses it; only one of the two is on screen at a time.
 SF.src={on:()=>S.view==="U",data:()=>{const U=S.U;return U&&U.done&&U.key===uKey()?U:null;},plot:()=>S._plot,
@@ -3926,7 +3927,7 @@ function surfSync(){
   if(sfShape())sfRefit();
   sfMsg(cur?"":SF.mesh?"Updating":"Computing the safety function");
   $("surf").classList.toggle("stale",!cur&&!!SF.mesh);
-  sfPlane();sfBar();sfDraw();
+  sfPlane();sfSafe();sfBar();sfDraw();
 }
 function sfClear(o){if(!o)return;SF.root.remove(o);o.traverse(c=>{if(c.geometry)c.geometry.dispose();if(c.material)c.material.dispose();});}
 function sfBuild(U){
@@ -3969,6 +3970,14 @@ function sfBuild(U){
   sfClear(SF.plane);SF.plane=new THREE.Group();SF.root.add(SF.plane);
   SF.plane.add(new THREE.Mesh(new THREE.PlaneGeometry(2*hx,2*hy),new THREE.MeshBasicMaterial({color:0x6b7380,transparent:true,opacity:0.22,side:THREE.DoubleSide,depthWrite:false})));
   SF.plane.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy]].map(p=>new THREE.Vector3(p[0],p[1],0))),new THREE.LineBasicMaterial({color:0x4f5763})));
+  // the safe set of u0: a blue sheet on that plane, at the points of the grid where U <= u0 (see sfSafe)
+  if(SF.sheet)SF.sheet.material.map.dispose();
+  const tex=new THREE.DataTexture(new Uint8Array(N*N*4),N,N,THREE.RGBAFormat);tex.magFilter=tex.minFilter=THREE.LinearFilter;
+  SF.sheet=new THREE.Mesh(new THREE.PlaneGeometry(100*N/(N-1),100*N/(N-1)),new THREE.MeshBasicMaterial({map:tex,alphaTest:0.5,side:THREE.DoubleSide}));
+  SF.sheet.position.z=0.08;SF.sheetKey="";SF.plane.add(SF.sheet);
+  // and once more, faint and drawn over everything, so that the parts hidden behind the walls of the surface are also seen
+  SF.ghost=new THREE.Mesh(SF.sheet.geometry,new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:0.32,alphaTest:0.12,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));
+  SF.ghost.position.z=0.08;SF.ghost.renderOrder=5;SF.plane.add(SF.ghost);
   sfLabelsBuild();
   SF.shape="";sfShape();
   if(!SF.fitted&&$("surfGl").clientWidth>8){sfHome();SF.fitted=true;}     // later results keep the view chosen by the user
@@ -3980,6 +3989,17 @@ function sfTicks(zlo,zhi){
   return out;
 }
 function sfFmt(v){return String(+v.toPrecision(2)).replace("-","−");}
+// Show safe set: the set {U <= u0} for the u0 of the panel, in the blue of the cuts of the McCann-Yodzis surface.
+// It lies on the plane u = u0 and follows it; its picture is made again when u0 or the surface change.
+function sfSafe(){
+  const b=$("surfSafe");b.textContent=SF.safe?"Hide safe set":"Show safe set";b.classList.toggle("on",SF.safe);b.setAttribute("aria-pressed",SF.safe);
+  if(!SF.sheet||!SF.data)return;
+  SF.sheet.visible=SF.ghost.visible=SF.safe;if(!SF.safe)return;
+  const U=SF.data.U,u0=SF.src.u0(),key=String(u0);if(SF.sheetKey===key)return;
+  const tex=SF.sheet.material.map,d=tex.image.data;
+  for(let q=0,p=0;q<U.length;q++,p+=4){d[p]=25;d[p+1]=86;d[p+2]=166;d[p+3]=U[q]<=u0?255:0;}
+  tex.needsUpdate=true;SF.sheetKey=key;
+}
 function sfPlane(){
   if(!SF.plane||!SF.box)return;
   const u0=SF.src.u0(),z=u0>0?SF.Z(u0):-1e9,on=z>=-0.15*SF_ZH&&z<=SF_ZH;
@@ -4123,6 +4143,7 @@ function sfBind(){
     if(e.touches.length===0)t0=null;
     else if(e.touches.length===1&&!pinch&&Date.now()-pEnd>300)t0={x:e.touches[0].clientX,y:e.touches[0].clientY};},{passive:false});
   $("surfTop").addEventListener("click",sfTop);$("surfReset").addEventListener("click",sfHome);
+  $("surfSafe").addEventListener("click",()=>{SF.safe=!SF.safe;sfSafe();sfDraw();});
 }
 
 // ---------------------------------------------------------------------------
@@ -4252,7 +4273,7 @@ ${G.eq("q","f")}
   const viewU=`<h3>What is drawn: the safety function</h3>
 <p>The surface is ${g("U(x,y)","U(x, y)")}: for each point of ${Q}, the smallest control bound with which its orbit can be kept in ${Q} forever, for the ${XI0} of the panel. Height and colour are ${g("\\log_{10}U","log U")}, so the valleys are the points that are easiest to keep. It is computed here on a grid of ${nU} × ${nU} points, as the limit of the recursion of Capeáns, Sabuco and Sanjuán (2019), starting from ${g("U_0=0","U₀ = 0")}:</p>
 ${G.recur("q")}
-<p><b>Relation with the safe set.</b> The safe set for a bound ${U0} is the set of points with ${g("U\\le u_0","U ≤ u₀")}. The translucent blue plane is at the ${U0} of the panel, so the part of the surface below it is the safe set of the other view: press <b>Top view</b> and compare. One surface holds the safe sets of every ${U0}, and ${g("\\min U","min U")} is the smallest bound for which a safe set exists. Moving ${U0} only moves the plane; the surface is computed again when the map, ${Q} or ${XI0} change.</p>
+<p><b>Relation with the safe set.</b> The safe set for a bound ${U0} is the set of points with ${g("U\\le u_0","U ≤ u₀")}. The translucent grey plane is at the ${U0} of the panel, so the part of the surface below it is the safe set of the other view: <b>Show safe set</b> draws it in <b>blue</b> on the plane, fainter where the surface hides it, and <b>Top view</b> shows it from above. One surface holds the safe sets of every ${U0}, and ${g("\\min U","min U")} is the smallest bound for which a safe set exists. Moving ${U0} only moves the plane; the surface is computed again when the map, ${Q} or ${XI0} change.</p>
 <p><b>View.</b> Drag to rotate, turn the wheel or pinch to zoom, right-drag or use two fingers to move. <b>Reset view</b> returns to the start.</p>`;
   const vary=`<h3>What you can change</h3>
 <p>The map and its parameters. The bounds ${XI0} and ${U0}, with <b>Lock ratio</b> to move both together. The limits of ${Q}, typed on the axes of the safe set plot. The grid: a finer one resolves thinner pieces of the set and takes longer.</p>`;
@@ -5989,7 +6010,7 @@ function puGuide(){
   const g=PC.gt,G=PC.guideText,s=puStride(),NU=(N-1)/s+1,U=PSRC.data();
   return `<p><b>${PC.isMobile()?'Top':'Left'}, safety function view.</b> The safety function ${g("U(q)","U(q)")} on the same square: for each crossing point, the smallest control bound that keeps the trajectory away from ${g("C^{+}","C+")} and ${g("C^{-}","C−")} forever, whatever the disturbances. It is obtained from the same map ${g("P","P")}, with the images of the grid points already computed${s>1?`, on every ${s===2?"second":s+"th"} point (${NU} × ${NU})`:""}, by the recursion</p>
 ${G.recur("q").replace(/f\(/g,"P(")}
-<p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. Height and colour show ${g("\\log_{10}U","log10 U")}. The safe set for a bound ${g("u_0","u₀")} is the region ${g("\\{U\\le u_0\\}","{U ≤ u₀}")}, the part of the surface below the blue plane, so one surface holds the safe sets of every ${g("u_0","u₀")}. Its lowest value${U?", here "+g("\\min U="+psig(U.umin,2),"min U = "+psig(U.umin,2))+",":""} is the smallest control bound for which a safe set exists. ${g("U","U")} depends on ${g("\\xi_0","ξ₀")} but not on ${g("u_0","u₀")}: a new ${g("u_0","u₀")} only moves the plane. <b>Top view</b> shows the surface from above.</p>`;
+<p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. Height and colour show ${g("\\log_{10}U","log10 U")}. The safe set for a bound ${g("u_0","u₀")} is the region ${g("\\{U\\le u_0\\}","{U ≤ u₀}")}, the part of the surface below the grey plane, so one surface holds the safe sets of every ${g("u_0","u₀")}; <b>Show safe set</b> draws it in <b>blue</b> on the plane, fainter where the surface hides it. Its lowest value${U?", here "+g("\\min U="+psig(U.umin,2),"min U = "+psig(U.umin,2))+",":""} is the smallest control bound for which a safe set exists. ${g("U","U")} depends on ${g("\\xi_0","ξ₀")} but not on ${g("u_0","u₀")}: a new ${g("u_0","u₀")} only moves the plane. <b>Top view</b> shows the surface from above.</p>`;
 }
 
 function _refresh(){setupC();if(sBmp)drawSS();if(fTraj)draw3D();if(pView==='U'){puShow();PC.surf.resize();}}
