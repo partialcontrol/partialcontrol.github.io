@@ -547,6 +547,8 @@ input[type=range]:disabled{opacity:.35}
 .plot-ctl{position:absolute;right:12px;bottom:12px;z-index:6;display:flex;gap:6px}
 .plot-ctl .btn{width:auto;padding:6px 13px;font-size:14.5px;background:rgba(255,255,255,.95);box-shadow:0 1px 3px rgba(28,36,48,.14)}
 .plot-ctl .btn.on{background:var(--bg);border-color:#aab4c2;box-shadow:inset 0 1px 2px rgba(28,36,48,.12)}
+/* on a large screen the buttons of the surface of the 2D maps go at the top left, under the title of the plot (--sf-top: its height) */
+@media(min-width:821px){#d2-mainWrap>.surf .plot-ctl{left:14px;top:calc(var(--sf-top,30px) + 8px);right:auto;bottom:auto}}
 #d2-zoomCtl{right:22px;bottom:54px}
 .p3-main .ph .btn{width:auto;padding:3px 11px;font-size:14px;flex:none}
 .p3-main .ph .pt{margin-right:auto}
@@ -556,7 +558,6 @@ input[type=range]:disabled{opacity:.35}
 #v2d .surf{position:absolute;inset:0;z-index:2;display:none;background:#fff}
 #v2d.u-view .surf{display:block}
 #v2d.u-view #d2-mainCanvas,#v2d.u-view .q-edit,#v2d.u-view .zoom-rect{visibility:hidden}
-#v2d.u-view .orbit-sec{opacity:.38;pointer-events:none}
 #v2d .surf-gl{position:absolute;inset:0;transition:opacity .2s}
 #v2d .surf-gl canvas{cursor:grab}
 #v2d .surf.stale .surf-gl{opacity:.4}
@@ -616,7 +617,7 @@ body.guide-push #guide{box-shadow:none}
   #tabs button{padding:0 11px}
 }
 /* ---------- 2D: McCann-Yodzis on a Poincaré section, laid out as the Lorenz section: on the left the safe set (.m3-s)
-   or the safety function (.m3-u), on the right the trajectories ---------- */
+   or the safety function (.m3-u), on the right the trajectories; the control bound moves with a slider ---------- */
 #m3-root:not(.u-view) .m3-u,#m3-root.u-view .m3-s{display:none}
 #m3-c0,#m3-c1,#m3-c2{position:relative;z-index:1;cursor:grab;touch-action:none}
 #m3-c0:active,#m3-c1:active{cursor:grabbing}
@@ -624,12 +625,12 @@ body.guide-push #guide{box-shadow:none}
 #m3-root .m3-ctl{top:8px;left:8px;right:auto;bottom:auto}
 #m3-root .m3-ctl .seg{background:rgba(238,241,245,.96);box-shadow:0 1px 3px rgba(28,36,48,.14)}
 #m3-root .m3-ctl .seg button{height:30px;font-size:14.5px;padding:0 12px}
-.p3-bar #m3-u0{flex:1 1 0;width:0;min-width:0}
-.m3-fix{font-size:15px;color:var(--ink2);white-space:nowrap}
+#m3-root .p3-sdc .vlbl{display:flex;align-items:center;gap:7px;color:var(--ink2)}
+.m3-val{font-weight:400;font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
 #m3-root .m3-sorb{order:2}
 #m3-root .m3-sorb .mob-orbit-row{margin:0}
 #m3-root .m3-sorb .btn.on{background:var(--bg);border-color:#aab4c2;box-shadow:inset 0 1px 2px rgba(28,36,48,.12)}
-@media(min-width:821px){#m3-root .p3-sdc .vlbl,#m3-root .m3-sorb .mob-orbit-row{flex:1 0 100%}}
+@media(min-width:821px){#m3-root .p3-sdc .vlbl,#m3-root .p3-sdc #m3-u0,#m3-root .m3-sorb .mob-orbit-row{flex:1 0 100%}}
 @media(max-width:820px){#m3-root .m3-ctl .seg button{height:28px;font-size:13.5px;padding:0 10px}}
 </style>
 </head>
@@ -924,10 +925,9 @@ body.guide-push #guide{box-shadow:none}
       </select>
       <div class="seg p3-view" id="m3-viewSeg" role="tablist" aria-label="View"><button data-view="S" class="on">Safe set</button><button data-view="U">Safety function</button></div>
       <div class="p3-sec p3-sdc"><span class="sec-title">Disturbance and control</span>
-        <span class="m3-fix" data-tex="\xi_0=0.004">ξ₀ = 0.004</span>
-        <label class="vlbl u"><span data-tex="u_0=">u₀ =</span><select id="m3-u0" aria-label="Control bound of the safe set">
-          <option value="0" selected>0.00261 (min)</option><option value="1">0.003</option><option value="2">0.004</option><option value="3">0.008</option>
-        </select></label>
+        <span class="vlbl xi"><span data-tex="\xi_0=">ξ₀ =</span><span class="m3-val">0.004</span></span>
+        <label class="vlbl u" for="m3-u0"><span data-tex="u_0=">u₀ =</span><output id="m3-u0v" class="m3-val" for="m3-u0">0.00261 (min)</output></label>
+        <input id="m3-u0" type="range" min="0" max="52" step="1" value="0" aria-label="Control bound">
       </div>
       <div class="p3-sec m3-sorb"><span class="sec-title">Orbits</span>
         <div class="mob-orbit-row">
@@ -945,7 +945,7 @@ body.guide-push #guide{box-shadow:none}
       <div class="pn">
         <div class="ph"><span class="pt"><span id="m3-ttl">Safe set</span> on the Poincaré section <span class="nw" data-tex="R=0.5">R = 0.5</span></span><span class="pi" id="m3-si"></span><button id="m3-reset1" class="btn">Reset view</button></div>
         <div class="cw"><canvas id="m3-c0" class="m3-s"></canvas><canvas id="m3-c1" class="m3-u"></canvas>
-          <div class="plot-ctl m3-ctl m3-u"><div class="seg" id="m3-cutSeg" role="tablist" aria-label="Safe sets on the surface"><button data-cuts="1" class="on">Show safe sets</button><button data-cuts="0">Only U</button></div></div>
+          <div class="plot-ctl m3-ctl m3-u"><div class="seg" id="m3-cutSeg" role="tablist" aria-label="Safe set on the surface"><button data-cuts="1" class="on">Show safe set</button><button data-cuts="0">Only U</button></div></div>
           <div class="ov" id="m3-o1">Loading the safe sets</div></div>
       </div>
       <div class="pn">
@@ -1014,7 +1014,7 @@ body.guide-push #guide{box-shadow:none}
     <h3>1D maps</h3>
     <p>Tent, logistic, cubic, Gauss and other maps, or your own equation. Follow controlled and uncontrolled orbits on the cobweb diagram, step through single iterations to see <span class="nw"><span data-tex="f(x)">f(x)</span>,</span> <span data-tex="\xi_n">ξ</span> and <span data-tex="u_n">u</span> as arrows, or switch to the time series. The safety function view plots <span class="nw"><span data-tex="U(x)">U(x)</span>:</span> moving <span data-tex="u_0">u₀</span> floods its valleys, and the flooded intervals are the safe set. The region <span data-tex="Q">Q</span> can be made of up to three intervals, and the computation can be exported as Python and MATLAB scripts.</p>
     <h3>2D maps</h3>
-    <p>Hénon, Lozi, Ikeda and Zaslavsky maps, and two flows controlled each time the trajectory crosses a Poincaré section, which makes the problem two-dimensional: the Lorenz system on <span data-tex="z=19">z = 19</span> and the McCann-Yodzis model on <span class="nw"><span data-tex="R=0.5">R = 0.5</span>.</span> The safe set is computed in your browser on a grid. For the McCann-Yodzis model the safety function, four of its safe sets and the chaotic saddle were computed beforehand, and the trajectories are integrated in your browser. Drag on the plot to zoom into its structure, edit the limits of <span data-tex="Q">Q</span> on the axes, and overlay controlled orbits, uncontrolled orbits and the chaotic saddle. The safety function view draws <span data-tex="U(x,y)">U(x, y)</span> as a surface you can rotate, with a plane at <span data-tex="u_0">u₀</span> that leaves the safe set below it.</p>
+    <p>Hénon, Lozi, Ikeda and Zaslavsky maps, and two flows controlled each time the trajectory crosses a Poincaré section, which makes the problem two-dimensional: the Lorenz system on <span data-tex="z=19">z = 19</span> and the McCann-Yodzis model on <span class="nw"><span data-tex="R=0.5">R = 0.5</span>.</span> The safe set is computed in your browser on a grid. For the McCann-Yodzis model the safety function, its safe sets and the chaotic saddle were computed beforehand, and the trajectories are integrated in your browser. Drag on the plot to zoom into its structure, edit the limits of <span data-tex="Q">Q</span> on the axes, and overlay controlled orbits, uncontrolled orbits and the chaotic saddle. The safety function view draws <span data-tex="U(x,y)">U(x, y)</span> as a surface you can rotate, with a plane at <span data-tex="u_0">u₀</span> that leaves the safe set below it.</p>
     <h3>3D systems</h3>
     <p>Safe sets of the Lorenz system, the McCann-Yodzis ecological model and a delayed Hénon map, precomputed for several control intervals and bounds and shown as surfaces you can rotate. The red surface is the asymptotic safe set, where controlled trajectories end up. <b>Cut</b> opens them along any of the three axes to show their sections. For these systems only safe sets are shown, not safety functions.</p>
     <h3>References</h3>
@@ -2569,7 +2569,7 @@ let S={
   mapName:"henon", a:6, b:0.4, N:601,
   xi:-4, yi:-4, xf:4, yf:4,
   vxi:-4, vyi:-4, vxf:4, vyf:4,
-  dist:0.11, ctrl:0.1, rate:0.1/0.11, rateLocked:true, _lockedRate:0.1/0.11,
+  dist:0.11, ctrl:0.1, rate:0.1/0.11, rateLocked:false,
   grid:null,
   imageX:null, imageY:null,
   safePoints:[],
@@ -2903,7 +2903,7 @@ function drawSafeSet(){
   const pw=w-P.l-P.r,ph=h-P.t-P.b;
   S._plot={P,pw,ph,w,h};
   PC.guideKey("2d|"+[S.mapName,S.view,S.xi,S.xf,S.yi,S.yf,S.N].join());                                   // the surface seen from above uses the same rectangle
-  if(S.view==="U"){surfSync();ensureU();uStatus();updateHiresBtn();return;}     // the surface replaces this plot
+  if(S.view==="U"){surfSync();ensureU();uStatus();updateHiresBtn();updateHideTransBtn();return;}     // the surface replaces this plot
   const vxi=S.vxi,vxf=S.vxf,vyi=S.vyi,vyf=S.vyf;
   const{xi,xf,yi,yf}=S;
   const N=S._drawN||S.N;
@@ -3085,21 +3085,39 @@ function drawSafeSet(){
   if(typeof updateHideTransBtn==="function")updateHideTransBtn();
 }
 
+// The points of the safe set from which the orbits start and to which the control returns them. In the view of the
+// safety function they are the points of its grid with U <= u0, the set that Show safe set draws there: the safe set
+// of the other view is not kept up to date while that view is hidden.
+let _uPts={key:"",pts:[]};
+function safePts(){
+  if(S.view!=="U")return S.safePoints;
+  const U=S.U;if(!U||!U.done||U.key!==uKey())return[];
+  const key=U.key+"|"+S.ctrl;
+  if(_uPts.key!==key){
+    const pts=[],N=U.N;
+    for(let j=0,q=0;j<N;j++){const y=U.yi+j*U.dy;for(let i=0;i<N;i++,q++)if(U.U[q]<=S.ctrl)pts.push({x:U.xi+i*U.dx,y});}
+    _uPts={key,pts};
+  }
+  return _uPts.pts;
+}
+function noSafe(){return S.view==="U"?"No safe set to start from: the safety function is not ready yet, or u₀ is below min U":"Compute safe set first!";}
+
 // Trajectory: uncontrolled
 let _unctrlIC=null; // stored initial condition {x,y}
 
 function simUncontrolled(){
   S._hideTransient=false;
+  const sp=safePts();
   const nI=parseInt($("numIter").value)||2000;
   const _isSaddle=(S.mapName==="henon_saddle");
 
   if(_isSaddle){
-    if(!S.safePoints.length){$("statusBar").textContent="Compute safe set first!";return;}
+    if(!sp.length){$("statusBar").textContent=noSafe();return;}
     let x,y;
     if(_unctrlIC){x=_unctrlIC.x;y=_unctrlIC.y;}
     else{
-      const idx=Math.floor(Math.random()*S.safePoints.length);
-      x=S.safePoints[idx].x;y=S.safePoints[idx].y;
+      const idx=Math.floor(Math.random()*sp.length);
+      x=sp[idx].x;y=sp[idx].y;
       _unctrlIC={x,y};
     }
 
@@ -3127,13 +3145,13 @@ function simUncontrolled(){
     return;
   }
 
-  if(!S.safePoints.length){$("statusBar").textContent="Compute safe set first!";return;}
+  if(!sp.length){$("statusBar").textContent=noSafe();return;}
 
   let bx,by;
   if(_unctrlIC){bx=_unctrlIC.x;by=_unctrlIC.y;}
   else{
-    const idx=Math.floor(Math.random()*S.safePoints.length);
-    bx=S.safePoints[idx].x;by=S.safePoints[idx].y;
+    const idx=Math.floor(Math.random()*sp.length);
+    bx=sp[idx].x;by=sp[idx].y;
     _unctrlIC={x:bx,y:by};
   }
 
@@ -3158,9 +3176,9 @@ function simUncontrolled(){
 // Trajectory: controlled
 function simControlled(){
   S._hideTransient=false;
-  if(!S.safePoints.length){$("statusBar").textContent="Compute safe set first!";return;}
+  const sp=safePts();
+  if(!sp.length){$("statusBar").textContent=noSafe();return;}
   const nI=parseInt($("numIter").value)||2000;
-  const sp=S.safePoints;
   // Random initial condition from safe set
   const idx=Math.floor(Math.random()*sp.length);
   let x=sp[idx].x,y=sp[idx].y;
@@ -3327,7 +3345,7 @@ function loadMap(name){
   S.xi=cf.xi;S.yi=cf.yi;S.xf=cf.xf;S.yf=cf.yf;
   S.vxi=cf.xi;S.vyi=cf.yi;S.vxf=cf.xf;S.vyf=cf.yf;
   S.dist=cf.dist;S.ctrl=cf.ctrl;
-  S.rate=cf.dist>0?cf.ctrl/cf.dist:1;S.rateLocked=true;S._lockedRate=S.rate;
+  S.rate=cf.dist>0?cf.ctrl/cf.dist:1;S.rateLocked=false;
   S.grid=null;S.safePoints=[];S.orbits={ctrl:null,unctrl:null};S.saddle=null;S._showSaddle=false;_unctrlIC=null;
   _cache.mn=null;
   $("paramA").min=cf.Amin;$("paramA").max=cf.Amax;$("paramA").step=(cf.Amax-cf.Amin)/500;
@@ -3385,7 +3403,7 @@ $("gridN").addEventListener("change",e=>{S.N=+e.target.value;
 let _hiresRunning=false;
 async function computeHires(N,btn){
   if(_hiresRunning){S._stop=true;S._pend=true;return;}
-  if(S.view==="U"){S._safeStale=true;drawSafeSet();return;}
+  if(S.view==="U"){S._safeStale=true;S.orbits={ctrl:null,unctrl:null};_unctrlIC=null;drawSafeSet();return;}
   _hiresRunning=true;S._stop=false;S._safeStale=false;
   const origText=btn?btn.textContent:"";
   if(btn){
@@ -3859,14 +3877,25 @@ function u2dSafety(Nx,Ny,imgX,imgY,inQ,dx,dy,xi0,corners,onProgress){
 //  The safety function as a surface: height and colour are log10 U(x,y). A translucent plane marks u0,
 //  so the part of the surface below it is the safe set. Drawn with three.js, only when something changes.
 //  The projection is parallel, as in a MATLAB surf plot, and the base has the proportions of the Safe set
-//  plot: seen from above the surface falls exactly on that plot.
+//  plot: seen from above the surface falls on that plot (see sfRect).
 // ---------------------------------------------------------------------------
 const SF={state:"idle",R:null,scene:null,cam:null,root:null,mesh:null,grid:null,plane:null,edge:null,
-  data:null,box:null,tgt:null,az:-1.25,el:0.5,hh:60,asp:1,mode:"home",shape:"",raf:0,labels:[],safe:false,sheet:null,ghost:null,sheetKey:""};
+  data:null,box:null,tgt:null,az:-1.25,el:0.5,hh:60,asp:1,mode:"home",shape:"",raf:0,labels:[],safe:false,sheet:null,ghost:null,sheetKey:"",hz:null,orb:null,orbKey:null};
 // What the surface shows comes from a source: the 2D maps or the Lorenz map on the Poincaré section. The element
 // moves to the view that uses it; only one of the two is on screen at a time.
-SF.src={on:()=>S.view==="U",data:()=>{const U=S.U;return U&&U.done&&U.key===uKey()?U:null;},plot:()=>S._plot,
-  u0:()=>S.ctrl,xi0:()=>S.dist,titleH:()=>$("plotTitle").offsetHeight};
+// The rectangle of the Safe set plot gives the base its proportions and its place when seen from above. On a large
+// screen the buttons of the surface sit on the top left corner of that rectangle, so there it starts below them.
+const SF_CTL=40;
+function sfRect(){
+  const p=S._plot;if(!p||PC.isMobile())return p;
+  return{P:{l:p.P.l,t:p.P.t+SF_CTL,r:p.P.r,b:p.P.b},pw:p.pw,ph:p.ph-SF_CTL,w:p.w,h:p.h};
+}
+SF.src={on:()=>S.view==="U",data:()=>{const U=S.U;return U&&U.done&&U.key===uKey()?U:null;},plot:sfRect,
+  u0:()=>S.ctrl,xi0:()=>S.dist,
+  // room: pixels that the title and the buttons take at the top and at the foot of the picture (on a large screen the buttons are at the top)
+  room:()=>{const t=$("plotTitle").offsetHeight;return PC.isMobile()?[t,50]:[t+SF_CTL,14];},
+  // the orbits of the Orbits box; loose: an orbit drawn as points alone, with no lines
+  orbits:()=>({ctrl:S.orbits.ctrl,unctrl:S.orbits.unctrl,saddle:S.saddle,hide:S._hideTransient,loose:S.mapName==="henon_saddle"})};
 const SF_SRC2D=SF.src,SF_HOME={el:$("surf"),parent:$("surf").parentNode,next:$("surf").nextSibling};
 function sfUse(src,host,next){
   if(SF.src!==src){SF.src=src;SF.data=null;SF.fitted=false;SF.shape="";}
@@ -3922,12 +3951,13 @@ function sfMode(m){if(m===SF.mode)return;SF.mode=m;$("surf").classList.toggle("t
 // keep the picture in step with the state: new data, a moved u0, or a computation in progress
 function surfSync(){
   if(SF.state!=="ready"||!SF.src.on())return;
+  $("surf").style.setProperty("--sf-top",$("plotTitle").offsetHeight+"px");      // where the buttons go on a large screen, in the 2D maps
   const U=SF.src.data(),cur=!!U;
   if(cur&&SF.data!==U)sfBuild(U);
   if(sfShape())sfRefit();
   sfMsg(cur?"":SF.mesh?"Updating":"Computing the safety function");
   $("surf").classList.toggle("stale",!cur&&!!SF.mesh);
-  sfPlane();sfSafe();sfBar();sfDraw();
+  sfPlane();sfSafe();sfOrbits();sfBar();sfDraw();
 }
 function sfClear(o){if(!o)return;SF.root.remove(o);o.traverse(c=>{if(c.geometry)c.geometry.dispose();if(c.material)c.material.dispose();});}
 function sfBuild(U){
@@ -3950,6 +3980,7 @@ function sfBuild(U){
   const pos=new Float32Array(nx*ny*3),col=new Float32Array(nx*ny*3);
   for(let J=0,p=0;J<ny;J++)for(let I=0;I<nx;I++,p++){const v=val[p],z=v===v?Z(v):0,c=sfColor(z/SF_ZH);
     pos[p*3]=-hx+100*I*s/(N-1);pos[p*3+1]=-hy+100*J*s/(N-1);pos[p*3+2]=z;col[p*3]=c[0]/255;col[p*3+1]=c[1]/255;col[p*3+2]=c[2]/255;}
+  SF.hz={nx,ny,k:(N-1)/s,pos};SF.orbKey=null;                          // heights of the mesh, for the points of the orbits
   const idx=new Uint32Array((nx-1)*(ny-1)*6);let n=0;
   for(let J=0;J<ny-1;J++)for(let I=0;I<nx-1;I++){const a=J*nx+I,b=a+1,c=a+nx,d=c+1;
     if(val[a]!==val[a]||val[b]!==val[b]||val[c]!==val[c]||val[d]!==val[d])continue;      // outside Q
@@ -3999,6 +4030,61 @@ function sfSafe(){
   const tex=SF.sheet.material.map,d=tex.image.data;
   for(let q=0,p=0;q<U.length;q++,p+=4){d[p]=25;d[p+1]=86;d[p+2]=166;d[p+3]=U[q]<=u0?255:0;}
   tex.needsUpdate=true;SF.sheetKey=key;
+}
+// ----- orbits: the points of the Orbits box, as on the Safe set plot. Each one lies on what is seen from above at its
+// place: on the plane u = u0 where the surface is below it, which is the safe set, and on the surface elsewhere.
+// Behind a wall of the surface they are drawn fainter, as the safe set. -----
+const SF_DOT_VS="uniform float px;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=px;}";
+const SF_DOT_FS="uniform vec3 col;uniform float op;uniform float sq;void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(sq<.5&&r>1.)discard;gl_FragColor=vec4(col,op*(sq>.5?1.:1.-smoothstep(.7,1.,r)));}";
+// dots at the points of pos from the one of index from on, size pixels wide (squares if sq): once as they are, and
+// once more, faint and drawn over everything
+function sfDots(g,pos,from,css,size,sq){
+  const n=pos.length/3-from;if(n<1)return;
+  const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.BufferAttribute(pos,3));geo.setDrawRange(from,n);
+  const c=new THREE.Color(css),px=size*SF.R.getPixelRatio();
+  for(const ghost of[false,true]){
+    const m=new THREE.Points(geo,new THREE.ShaderMaterial({vertexShader:SF_DOT_VS,fragmentShader:SF_DOT_FS,transparent:true,depthWrite:false,depthTest:!ghost,
+      uniforms:{px:{value:px},col:{value:new THREE.Vector3(c.r,c.g,c.b)},op:{value:ghost?0.3:1},sq:{value:sq?1:0}}}));
+    m.renderOrder=ghost?7:6;m.frustumCulled=false;g.add(m);
+  }
+}
+function sfOrbits(){
+  if(!SF.box||!SF.hz||!SF.src.orbits)return;
+  const o=SF.src.orbits(),u0=SF.src.u0(),key=[o.ctrl,o.unctrl,o.saddle,o.hide,u0];
+  if(SF.orbKey&&key.every((v,i)=>v===SF.orbKey[i]))return;
+  SF.orbKey=key;sfClear(SF.orb);SF.orb=null;
+  if(!(o.ctrl||o.unctrl||o.saddle))return;
+  const b=SF.box,hz=SF.hz,nx=hz.nx,ny=hz.ny,P=hz.pos,zp=u0>0?Math.max(0,Math.min(SF_ZH,SF.Z(u0))):0;
+  // height of the surface at (x,y): between the four vertices of its mesh around that point
+  const H=(x,y)=>{const gx=Math.max(0,Math.min(nx-1,(x-b.x0)/b.Lx*hz.k)),gy=Math.max(0,Math.min(ny-1,(y-b.y0)/b.Ly*hz.k));
+    const I=Math.min(nx-2,Math.floor(gx)),J=Math.min(ny-2,Math.floor(gy)),fx=gx-I,fy=gy-J,a=(J*nx+I)*3+2;
+    return(P[a]*(1-fx)+P[a+3]*fx)*(1-fy)+(P[a+3*nx]*(1-fx)+P[a+3*nx+3]*fx)*fy;};
+  const X=x=>-50+100*(x-b.x0)/b.Lx,Y=y=>-50+100*(y-b.y0)/b.Ly;
+  const put=(n,xs,ys)=>{const pos=new Float32Array(3*n);
+    for(let i=0;i<n;i++){const x=xs(i),y=ys(i);pos[3*i]=X(x);pos[3*i+1]=Y(y);pos[3*i+2]=Math.max(zp,H(x,y))+0.5;}
+    return pos;};
+  const g=SF.orb=new THREE.Group(),k=PC.isMobile()?0.85:1;SF.root.add(g);
+  if(o.unctrl){
+    const u=o.unctrl,n=u.x.length,i0=o.hide?Math.floor(n/2):0,pos=put(n,i=>u.x[i],i=>u.y[i]);
+    if(!o.loose&&n>i0){                                  // faint lines that only show the order, up to the edge of Q if the orbit leaves it
+      const pts=Array.from(pos.subarray(3*i0)),x1=u.x[n-1],y1=u.y[n-1],dx=u.escX-x1,dy=u.escY-y1;
+      if(u.escaped&&isFinite(dx)&&isFinite(dy)){let t=1;const X1=b.x0+b.Lx,Y1=b.y0+b.Ly;
+        if(u.escX>X1)t=Math.min(t,(X1-x1)/dx);if(u.escX<b.x0)t=Math.min(t,(b.x0-x1)/dx);
+        if(u.escY>Y1)t=Math.min(t,(Y1-y1)/dy);if(u.escY<b.y0)t=Math.min(t,(b.y0-y1)/dy);
+        pts.push(X(x1+t*dx),Y(y1+t*dy),pos[3*n-1]);}
+      if(pts.length>=6){const lg=new THREE.BufferGeometry();lg.setAttribute("position",new THREE.BufferAttribute(new Float32Array(pts),3));
+        for(const ghost of[false,true]){const l=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:ghost?0.14:0.5,depthWrite:false,depthTest:!ghost}));
+          l.renderOrder=ghost?7:6;l.frustumCulled=false;g.add(l);}}
+    }
+    sfDots(g,pos,i0,PC.UNCTRL,(o.loose?7:3.8)*k);
+    if(!o.hide)sfDots(g,pos.slice(0,3),0,"#555",8*k);     // where it starts
+  }
+  if(o.ctrl){
+    const c=o.ctrl,n=c.x.length,i0=o.hide?Math.floor(n/2):0,pos=put(n,i=>c.x[i],i=>c.y[i]);
+    sfDots(g,pos,i0,PC.CTRL,(n>500?4.4:6)*k);
+    if(!o.hide)sfDots(g,pos.slice(0,3),0,"#999",8*k);
+  }
+  if(o.saddle){const s=o.saddle;sfDots(g,put(s.length/2,i=>s[2*i],i=>s[2*i+1]),0,"#129650",2.4*k,true);}
 }
 function sfPlane(){
   if(!SF.plane||!SF.box)return;
@@ -4082,12 +4168,13 @@ function sfDraw(){
   SF.raf=requestAnimationFrame(()=>{SF.raf=0;if(!SF.src.on())return;sfCam();SF.R.render(SF.scene,SF.cam);sfLabels();});
 }
 // Place the box for the current direction. From above, its base goes exactly on the axes of the Safe set plot.
-// Otherwise the box and its labels are centred in the free part of the picture (below the title, above the
-// buttons, left of the colour bar) and drawn as large as it allows.
+// Otherwise the box and its labels are centred in the free part of the picture (clear of the title, of the
+// buttons and of the colour bar) and drawn as large as it allows.
 function sfFrame(top){
   const b=SF.box||{hx:50,hy:50},pts=[],v=new THREE.Vector3(),cam=SF.cam,pl=SF.src.plot();
   const w=$("surfGl").clientWidth||1,h=$("surfGl").clientHeight||1;
-  let x0=-0.97,x1=1-(PC.isMobile()?64:100)/w*2,y0=-1+50/h*2,y1=1-(SF.src.titleH()+8)/h*2;
+  const room=SF.src.room();
+  let x0=-0.97,x1=1-(PC.isMobile()?64:100)/w*2,y0=-1+room[1]/h*2,y1=1-(room[0]+8)/h*2;
   if(top&&pl){
     for(const sx of[-1,1])for(const sy of[-1,1])pts.push([sx*b.hx,sy*b.hy,0]);
     x0=pl.P.l/w*2-1;x1=(pl.P.l+pl.pw)/w*2-1;y1=1-pl.P.t/h*2;y0=1-(pl.P.t+pl.ph)/h*2;
@@ -4274,6 +4361,7 @@ ${G.eq("q","f")}
 <p>The surface is ${g("U(x,y)","U(x, y)")}: for each point of ${Q}, the smallest control bound with which its orbit can be kept in ${Q} forever, for the ${XI0} of the panel. Height and colour are ${g("\\log_{10}U","log U")}, so the valleys are the points that are easiest to keep. It is computed here on a grid of ${nU} × ${nU} points, as the limit of the recursion of Capeáns, Sabuco and Sanjuán (2019), starting from ${g("U_0=0","U₀ = 0")}:</p>
 ${G.recur("q")}
 <p><b>Relation with the safe set.</b> The safe set for a bound ${U0} is the set of points with ${g("U\\le u_0","U ≤ u₀")}. The translucent grey plane is at the ${U0} of the panel, so the part of the surface below it is the safe set of the other view: <b>Show safe set</b> draws it in <b>blue</b> on the plane, fainter where the surface hides it, and <b>Top view</b> shows it from above. One surface holds the safe sets of every ${U0}, and ${g("\\min U","min U")} is the smallest bound for which a safe set exists. Moving ${U0} only moves the plane; the surface is computed again when the map, ${Q} or ${XI0} change.</p>
+<p><b>Orbits.</b> The buttons of the <b>Orbits</b> box work here too. Each point of an orbit is drawn on what is seen from above at its place: on the plane where the surface is below it, that is, in the safe set, and on the surface elsewhere. A controlled orbit (amber) stays on the plane, inside the blue set of <b>Show safe set</b>. An uncontrolled one (black) leaves that set, and then ${Q}. The safe set that they use is the one drawn here, the points of the grid with ${g("U\\le u_0","U ≤ u₀")}.</p>
 <p><b>View.</b> Drag to rotate, turn the wheel or pinch to zoom, right-drag or use two fingers to move. <b>Reset view</b> returns to the start.</p>`;
   const vary=`<h3>What you can change</h3>
 <p>The map and its parameters. The bounds ${XI0} and ${U0}, with <b>Lock ratio</b> to move both together. The limits of ${Q}, typed on the axes of the safe set plot. The grid: a finer one resolves thinner pieces of the set and takes longer.</p>`;
@@ -5953,7 +6041,7 @@ function puStride(){var s=1;if(N>1201){s=2;while((N-1)%s||(N-1)/s>1000)s++;}retu
 const PSRC={on:()=>pView==='U'&&$('root').classList.contains('on'),data:()=>PU&&PU.key===puKey()?PU:null,
   plot:()=>{const c=$('c1'),m=48,s=c.clientWidth,host=c.parentNode;
     return{P:{l:c.offsetLeft+m,t:c.offsetTop+m},pw:s-2*m,ph:s-2*m,w:host.clientWidth,h:host.clientHeight};},
-  u0:()=>U0,xi0:()=>XI0,titleH:()=>44};   // room for Top view and Reset view, above the box
+  u0:()=>U0,xi0:()=>XI0,room:()=>[44,50]};   // at the top, room for the buttons, above the box
 function puStatus(t){
   if(t!==undefined){$('ui').textContent=t;return;}
   const U=PSRC.data();
@@ -6031,16 +6119,16 @@ PC.register("poincare",{
 <script>
 // ===========================================================================
 //  2D: the McCann-Yodzis model on the Poincaré section R = 0.5, laid out as the Lorenz system on its section: on the
-//  left the safe set of the selected control bound or, in the other view, the safety function as a surface, alone or
-//  cut at four safe sets; on the right the trajectories in phase space. The safety function, four of its safe sets
-//  and the chaotic saddle are precomputed (folder mccann/); the trajectories are integrated here.
+//  left the safe set of the control bound of the slider or, in the other view, the safety function as a surface, alone
+//  or cut at that bound; on the right the trajectories in phase space. The safety function, its safe sets (one for each
+//  bound of the slider) and the chaotic saddle are precomputed (folder mccann/); the trajectories are integrated here.
 // ===========================================================================
 (function(){
 const $=id=>document.getElementById("m3-"+id);
 const K=.99,XC=.4,YC=2.009,XP=.08,SM=.07,YP=2.876,R0=.16129,C0=.5;       // parameters of the model
 const RS=.5,DT=.04,XI0=.004;                                             // section, integration step, disturbance bound
 const QC0=.10,QC1=.60,QP0=.48,QP1=1.10,HG=1.25e-4;                       // region Q of the section and spacing of its grid
-const U0S=[0.0026100766272276377,0.003,0.004,0.008];                     // control bounds of the four safe sets
+const UMIN=0.0026100766272276377;                                         // the lowest control bound with a safe set: the first of the slider
 const NCROSS=100,KEEP=5;                                                 // crossings of a trajectory; one point drawn every KEEP steps
 // The surface: Q is drawn with C from 0 to 1 and P from 0 to YM, on the same scale. The height is not U itself but
 // log[1 + (U - min U)/1e-4], which opens up the lowest values, where the safe sets are. The surface is drawn up to
@@ -6049,13 +6137,14 @@ const NCROSS=100,KEEP=5;                                                 // cros
 // The box goes down to U = 0, at height FL: the empty space below min U is where no safe set exists. Between 0 and
 // min U the scale changes, and the axis is broken there.
 const YM=(QP1-QP0)/(QC1-QC0),ZS=1.14,UTOP=.018,FL=-.24;   // FL: height of U = 0, the floor of the box
-const zOf=u=>ZS*Math.log1p(Math.max(0,u-U0S[0])/1e-4)/Math.log1p((UTOP-U0S[0])/1e-4);
-const TICKS=[[U0S[0],'2.61'],[.003,'3'],[.004,'4'],[.008,'8'],[UTOP,'18']],ZC=U0S.map(zOf);
+const zOf=u=>ZS*Math.log1p(Math.max(0,u-UMIN)/1e-4)/Math.log1p((UTOP-UMIN)/1e-4);
+const TICKS=[[UMIN,'2.61'],[.003,'3'],[.004,'4'],[.008,'8'],[UTOP,'18']],Z8=zOf(.008);
 const BLUE='#1956a6';
 
+// level: place of the control bound in the ladder of the slider (SS.lev)
 let SS=null,UD=null,COV=null,SAD=null,level=0,view='S',cuts=true,traj=null,ctrl=null,unc=null,maxU=0,seed0=42,seed=42,useed=7,q0=-1;
 let showSad=false,three=0,loading=null,loadingU=null,loadingS=null,fail='',failU='';   // three: 0 not loaded, 1 loading, 2 ready, 3 no WebGL
-const psig=(v,n)=>+v.toPrecision(n);
+const psig=(v,n)=>+v.toPrecision(n),u0=()=>SS?SS.lev[level]:UMIN,fu=v=>v.toPrecision(3);   // fu: a bound as it is written, with three figures
 
 // ------------------------------ data ------------------------------
 function gunzip(buf){
@@ -6065,15 +6154,12 @@ function gunzip(buf){
   return new Response(ds.readable).arrayBuffer();
 }
 function fetchBin(url){return fetch(url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(gunzip);}
-// Safe sets: for each grid point, the lowest of the four bounds whose safe set contains it (4: none), as runs
-// of equal values along the rows of the grid. A run is value*8192 + length.
+// Safe sets: the ladder of control bounds of the slider (lev), the share of Q that the safe set of each one takes and,
+// for each grid point, the place in the ladder of the lowest bound whose safe set contains it (K: none)
 function decodeSafe(buf){
-  const dv=new DataView(buf),NC=dv.getUint32(4,true),NP=dv.getUint32(8,true),n=dv.getUint32(12,true);
-  const runs=new Uint16Array(buf,48,n),band=new Uint8Array(NC*NP),cnt=[0,0,0,0,0];let q=0;
-  for(let k=0;k<n;k++){const v=runs[k]>>13,l=runs[k]&8191;if(v)band.fill(v,q,q+l);cnt[v]+=l;q+=l;}
-  if(q!==NC*NP)throw new Error('bad data');
-  const share=[];let a=0;for(let k=0;k<4;k++){a+=cnt[k];share.push(100*a/((NC-1)*(NP-1)));}
-  return{NC,NP,band,share};
+  const dv=new DataView(buf),NC=dv.getUint32(4,true),NP=dv.getUint32(8,true),K=dv.getUint32(12,true),off=(16+16*K+7)&~7;
+  if(dv.getUint32(0,true)!==0x3253594d||buf.byteLength!==off+NC*NP)throw new Error('bad data');        // 'MYS2'
+  return{NC,NP,K,lev:new Float64Array(buf,16,K),share:new Float64Array(buf,16+8*K,K),band:new Uint8Array(buf,off,NC*NP)};
 }
 // Safety function: its levels and, for each point of a grid over Q, the index of its level (65535: no value).
 // Kept as heights of the surface.
@@ -6089,22 +6175,33 @@ function decodeSaddle(buf){
   for(let i=0;i<n;i++){pts[2*i]=QC0+(QC1-QC0)*q[2*i]/65535;pts[2*i+1]=QP0+(QP1-QP0)*q[2*i+1]/65535;}
   return pts;
 }
-// The four safe sets as a picture of Q of T x T cells: channel k holds the part of each cell (0 to 255) that
-// belongs to the safe set of the k-th bound
-function coverage(){
-  const T=PC.isMobile()?1024:2048,NC=SS.NC,NP=SS.NP,band=SS.band,cov=new Uint8Array(T*T*4),tot=new Uint8Array(T*T),xo=new Int32Array(NC);
-  for(let i=0;i<NC;i++)xo[i]=Math.floor(i*T/NC);
-  for(let j=0;j<NP;j++){const r=Math.floor(j*T/NP)*T,row=j*NC;
-    for(let i=0;i<NC;i++){const q=r+xo[i],b=band[row+i];tot[q]++;if(b<4)cov[4*q+b]++;}}
-  for(let q=0;q<T*T;q++){const t=tot[q];let a=0;for(let k=0;k<4;k++){a+=cov[4*q+k];cov[4*q+k]=t?Math.round(255*a/t):0;}}
-  return{T,data:cov};
+// The safe set as a picture of Q of T x T cells, for the pictures in which a pixel holds several grid points: a cell
+// is as opaque (0 to 255) as the part of its grid points that belong to the safe set. For each cell, lo and hi are the
+// lowest and the highest place in the ladder of its points: below lo the cell is empty and from hi on it is full, so
+// when the bound changes only the cells on the edge of the set are counted point by point (cover).
+function cells(){
+  const T=PC.isMobile()?1024:2048,NC=SS.NC,NP=SS.NP,band=SS.band,lo=new Uint8Array(T*T).fill(255),hi=new Uint8Array(T*T);
+  const i0=new Int32Array(T+1),j0=new Int32Array(T+1),xo=new Int32Array(NC);                 // first grid point of each column and row of cells
+  for(let I=0;I<=T;I++){i0[I]=Math.ceil(I*NC/T);j0[I]=Math.ceil(I*NP/T);}
+  for(let I=0;I<T;I++)for(let i=i0[I];i<i0[I+1];i++)xo[i]=I;
+  for(let J=0;J<T;J++)for(let j=j0[J];j<j0[J+1];j++){const r=J*T,row=j*NC;
+    for(let i=0;i<NC;i++){const q=r+xo[i],b=band[row+i];if(b<lo[q])lo[q]=b;if(b>hi[q])hi[q]=b;}}
+  return{T,lo,hi,i0,j0,data:new Uint8Array(T*T),level:-1,tex:[]};
 }
+function cover(){
+  if(COV.level===level)return;
+  const T=COV.T,lo=COV.lo,hi=COV.hi,i0=COV.i0,j0=COV.j0,data=COV.data,NC=SS.NC,band=SS.band,L=level;
+  for(let J=0,q=0;J<T;J++)for(let I=0;I<T;I++,q++){
+    if(L<lo[q])data[q]=0;else if(L>=hi[q])data[q]=255;
+    else{let n=0,m=0;for(let j=j0[J];j<j0[J+1];j++){const row=j*NC;for(let i=i0[I];i<i0[I+1];i++){m++;if(band[row+i]<=L)n++;}}data[q]=Math.round(255*n/m);}}
+  COV.level=level;COV.tex.forEach(t=>{t.needsUpdate=true;});
+}
+// that picture as a texture of the view v; it follows the bound
 function covTex(v){
-  const t=new THREE.DataTexture(COV.data,COV.T,COV.T,THREE.RGBAFormat);
+  const t=new THREE.DataTexture(COV.data,COV.T,COV.T,THREE.LuminanceFormat);
   t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
-  t.anisotropy=Math.min(8,v.R.capabilities.getMaxAnisotropy());t.needsUpdate=true;return t;
+  t.anisotropy=Math.min(8,v.R.capabilities.getMaxAnisotropy());t.needsUpdate=true;COV.tex.push(t);return t;
 }
-const pick=k=>new THREE.Vector4(k===0?1:0,k===1?1:0,k===2?1:0,k===3?1:0);
 
 // ------------------------------ the flow and its return map ------------------------------
 const kk=new Float64Array(3),k1=new Float64Array(3),k2=new Float64Array(3),k3=new Float64Array(3),k4=new Float64Array(3),nx=new Float64Array(3),yy=new Float64Array(3);
@@ -6166,7 +6263,7 @@ function runCtrl(){
   for(let n=0;n<NCROSS;n++){
     const seg=[RS,c,p],r=ret(c,p,seg);segs.push(seg);if(!r)break;
     const ang=sr()*2*Math.PI,rad=XI0*Math.sqrt(sr()),cd=r[0]+rad*Math.cos(ang),pd=r[1]+rad*Math.sin(ang);
-    const ns=control(cd,pd,U0S[level]);if(!ns)break;
+    const ns=control(cd,pd,u0());if(!ns)break;
     cp.push(r[0],r[1],cd,pd,ns[0],ns[1]);if(ns[2]>maxU)maxU=ns[2];c=ns[0];p=ns[1];
   }
   traj=segs;ctrl=cp;
@@ -6267,7 +6364,7 @@ function quad(p){
 function clear(g){while(g.children.length){const m=g.children[0];g.remove(m);m.geometry.dispose();m.material.dispose();}}
 
 // ------------------------------ the safe set on the section ------------------------------
-// The safe set of the selected bound, in blue, on the part of Q that is on screen: a window centred at (W2.c, W2.p)
+// The safe set of the bound of the slider, in blue, on the part of Q that is on screen: a window centred at (W2.c, W2.p)
 // and W2.k times smaller than Q. The wheel or two fingers zoom at the pointer, and dragging moves the window.
 const W2={c:(QC0+QC1)/2,p:(QP0+QP1)/2,k:1},R2={cv:null,key:''};
 let s0={W:120,H:120,d:1},raf0=0;
@@ -6289,6 +6386,7 @@ function plot0(){
 // grid point under its centre and, when it holds many grid points, it is as opaque as the part of them that is safe.
 function raster(pl){
   const key=[level,pl.Wd,pl.Hd,pl.c0,pl.p1,pl.s].join();if(R2.key===key)return R2.cv;
+  cover();
   const cv=R2.cv||(R2.cv=document.createElement('canvas')),Wd=pl.Wd,Hd=pl.Hd;if(cv.width!==Wd||cv.height!==Hd){cv.width=Wd;cv.height=Hd;}
   const g=cv.getContext('2d'),img=g.createImageData(Wd,Hd),px=new Uint32Array(img.data.buffer);
   const upp=1/(pl.s*s0.d),NC=SS.NC,NP=SS.NP,band=SS.band,RGB=(187<<16)|(102<<8)|51;            // units per pixel; rgb(51,102,187)
@@ -6297,12 +6395,12 @@ function raster(pl){
     for(let y=0;y<Hd;y++){const j=Math.round((pl.p1-(y+.5)*upp-QP0)/HG);if(j<0||j>=NP)continue;const row=j*NC,o=y*Wd;
       for(let x=0;x<Wd;x++){const i=xi[x];if(i>=0&&i<NC&&band[row+i]<=level)px[o+x]=0xff000000|RGB;}}
   }else{
-    // the mean over the grid points of each pixel, taken from the coverage picture while its cells are small enough
+    // the mean over the grid points of each pixel, taken from the picture of cells while they are small enough
     const acc=new Uint32Array(Wd*Hd),cnt=new Uint16Array(Wd*Hd),T=COV.T,cw=HG*NC/T,ch=HG*NP/T,far=cw/upp<=.5&&ch/upp<=.5;
     const n=far?T:NC,m=far?T:NP,xo=new Int32Array(n),src=far?COV.data:band;
     for(let i=0;i<n;i++){const x=Math.floor(((far?QC0-HG/2+(i+.5)*cw:QC0+i*HG)-pl.c0)/upp);xo[i]=x>=0&&x<Wd?x:-1;}
     for(let j=0;j<m;j++){const y=Math.floor((pl.p1-(far?QP0-HG/2+(j+.5)*ch:QP0+j*HG))/upp);if(y<0||y>=Hd)continue;const o=y*Wd;
-      if(far){const r=4*j*T+level;for(let i=0;i<T;i++){const x=xo[i];if(x>=0){acc[o+x]+=src[r+4*i];cnt[o+x]++;}}}
+      if(far){const r=j*T;for(let i=0;i<T;i++){const x=xo[i];if(x>=0){acc[o+x]+=src[r+i];cnt[o+x]++;}}}
       else{const r=j*NC;for(let i=0;i<NC;i++){const x=xo[i];if(x>=0){if(src[r+i]<=level)acc[o+x]+=255;cnt[o+x]++;}}}}
     for(let q=0;q<Wd*Hd;q++)if(acc[q]){const a=Math.round(acc[q]/cnt[q]);if(a)px[q]=(a<<24)|RGB;}
   }
@@ -6347,10 +6445,10 @@ function draw0Now(){
 // the discs of radius xi0 and u0 at the scale of a picture (s pixels per unit), from the point (x,yb) upwards. They
 // are left out when the picture is so enlarged that they would cover it.
 function legend(cx,x,yb,s,halo){
-  if(Math.max(XI0,U0S[level])*s>60)return;
-  const fs=PC.isMobile()?14:16,rad=u=>Math.max(1.5,u*s),ra=rad(XI0),rb=rad(U0S[level]),rm=Math.max(ra,rb),y2=yb-Math.max(rb,fs*.5),y1=y2-Math.max(fs+7,ra+rb+8);
+  if(Math.max(XI0,u0())*s>60)return;
+  const fs=PC.isMobile()?14:16,rad=u=>Math.max(1.5,u*s),ra=rad(XI0),rb=rad(u0()),rm=Math.max(ra,rb),y2=yb-Math.max(rb,fs*.5),y1=y2-Math.max(fs+7,ra+rb+8);
   cx.textAlign='left';cx.textBaseline='alphabetic';
-  [[ra,y1,'ξ',String(XI0)],[rb,y2,'u',String(psig(U0S[level],3))]].forEach(a=>{
+  [[ra,y1,'ξ',String(XI0)],[rb,y2,'u',fu(u0())]].forEach(a=>{
     cx.beginPath();cx.arc(x+rm,a[1],a[0],0,2*Math.PI);cx.fillStyle='rgba(120,128,140,.22)';cx.fill();cx.strokeStyle='#6b7380';cx.lineWidth=1.5;cx.stroke();
     cx.fillStyle='#3c4450';PC.mtext(cx,x+2*rm+8,a[1]+fs*.32,fs,['i:'+a[2],'S:0','r: = '+a[3]],halo);});
 }
@@ -6383,15 +6481,16 @@ function legend(cx,x,yb,s,halo){
 function reset0(){W2.c=(QC0+QC1)/2;W2.p=(QP0+QP1)/2;W2.k=1;draw0();}
 
 // ------------------------------ the safety function as a surface ------------------------------
-// Colours and light of the figure. With the safe sets shown, the surface is glass below the highest cut and turns
-// solid a little above it; it is a little more solid just above each cut, and fainter in front of a safe set (veil < 1).
+// Colours and light of the figure. With the safe set shown, the surface is glass from the floor up to the cut, and at
+// least up to U = 0.008 (top), so that a low cut is seen inside it; it is a little more solid just above the cut, turns
+// solid above top, and is fainter in front of the safe set (veil < 1).
 const SURF_VS=`varying vec3 vN;varying vec3 vE;varying float vZ;
 void main(){vN=normal;vE=normalMatrix*normal;vZ=position.z;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-// Below the highest cut the surface is glass. The walls inside the outer wall (inner = 1: the tubes that rise through
-// the safe sets) are drawn all of them, each faint and more solid where it is seen edge on, so that where many walls
-// pile up, in the tubes, the glass is denser and the structure inside is seen. The outer wall is one faint sheet in
-// front. band 1 is the glass below the highest cut, band 2 the rest; with Only U (glass = 0) band 2 is all of it.
-const SURF_FS=`uniform float glass;uniform float veil;uniform float inner;uniform float band;uniform vec4 cuts;varying vec3 vN;varying vec3 vE;varying float vZ;
+// The walls inside the outer wall (inner = 1: the tubes that rise through the safe set) are drawn all of them, each
+// faint and more solid where it is seen edge on, so that where many walls pile up, in the tubes, the glass is denser
+// and the structure inside is seen. The outer wall is one faint sheet in front. band 1 is the glass, band 2 the rest;
+// with Only U (glass = 0) band 2 is all of it.
+const SURF_FS=`uniform float glass;uniform float veil;uniform float inner;uniform float band;uniform float cut;uniform float top;varying vec3 vN;varying vec3 vE;varying float vZ;
 vec3 pal(float h){
   const vec3 l0=vec3(.627,.424,.294),l1=vec3(.827,.6,.396),l2=vec3(.961,.847,.659);
   vec3 c=mix(mix(l0,l1,clamp(h/.58,0.,1.)),l2,clamp((h-.58)/.42,0.,1.));
@@ -6399,32 +6498,33 @@ vec3 pal(float h){
 float rim(float d){return d<0.?0.:exp(-d/.03);}
 void main(){
   if(vZ>${ZS.toFixed(2)})discard;                       // above UTOP the surface is not drawn
-  bool low=glass>.5&&vZ<cuts.w;
+  bool low=glass>.5&&vZ<top;
   if(band<1.5){if(!low)discard;}else if(low)discard;
   vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;
   float h=vZ/${ZS.toFixed(2)},a=1.,lit=.72+.28*max(0.,dot(n,vec3(.421,-.441,.792)));
   if(low){
-    float r=max(rim(vZ-cuts.x),max(rim(vZ-cuts.y),rim(vZ-cuts.z))),e=1.-abs(normalize(vE).z),edge=e*e;
-    h=cuts.w/${ZS.toFixed(2)};
+    float r=rim(vZ-cut),e=1.-abs(normalize(vE).z),edge=e*e;
+    h=top/${ZS.toFixed(2)};
     if(inner>.5){a=.025+.08*(1.-abs(n.z))+.28*edge+.25*r;lit=.58+.42*max(0.,dot(n,vec3(.421,-.441,.792)));}
     else a=.12+.3*r+.18*edge;
     a=veil*min(a,.9);
   }
-  else if(glass>.5)a=mix(veil<.99?.42:.74,1.,smoothstep(0.,.2,vZ-cuts.w));
+  else if(glass>.5)a=mix(veil<.99?.42:.74,1.,smoothstep(0.,.2,vZ-top));
   gl_FragColor=vec4(pal(h)*lit,a);
 }`;
 const LAM_VS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 // a safe set is blue or nothing: the part of each pixel that it covers decides how many of its samples are painted
-const LAM_FS=`uniform sampler2D map;uniform vec4 pick;uniform float soft;varying vec2 vUv;
-void main(){float a=dot(texture2D(map,vUv),pick);if(a<mix(.5,.03,soft))discard;gl_FragColor=vec4(.098,.337,.651,a);}`;
-let gSurf=null,gLam=null,surfU=null,mEdge=null;
+const LAM_FS=`uniform sampler2D map;uniform float soft;varying vec2 vUv;
+void main(){float a=texture2D(map,vUv).r;if(a<mix(.5,.03,soft))discard;gl_FragColor=vec4(.098,.337,.651,a);}`;
+let gSurf=null,gLam=null,gDotS=null,surfU=null,mCut=null,mEdge=null;
+const uCut={value:0},uTop={value:Z8};       // heights of the cut and of the top of the glass
 function buildFrame(){
   const v=VS,pts=rect(0,1,0,YM,FL);
   for(const p of[[0,0],[1,0],[1,YM],[0,YM]])pts.push(p[0],p[1],FL,p[0],p[1],ZS);
   v.scene.add(lines(pts,0x97a4ac,1));
   let lev=[];TICKS.forEach(t=>{lev=lev.concat(rect(0,1,0,YM,zOf(t[0])));});
   v.scene.add(lines(lev,0xd3dae2,1));
-  gSurf=new THREE.Group();gLam=new THREE.Group();v.scene.add(gSurf);v.scene.add(gLam);
+  gSurf=new THREE.Group();gLam=new THREE.Group();gDotS=new THREE.Group();v.scene.add(gSurf);v.scene.add(gLam);v.scene.add(gDotS);
 }
 function buildSurface(){
   const NX=UD.NX,NY=UD.NY,st=PC.isMobile()?2:1,nx=Math.floor((NX-1)/st)+1,ny=Math.floor((NY-1)/st)+1,z=UD.z,dx=st/(NX-1),dy=YM*st/(NY-1);
@@ -6441,9 +6541,9 @@ function buildSurface(){
     pos[p]=I*dx;pos[p+1]=J*dy;pos[p+2]=h===h?h:0;
     const sx=h===h?slope(S(I-1,J),hs,S(I+1,J),dx):0,sy=h===h?slope(S(I,J-1),hs,S(I,J+1),dy):0,n=1/Math.hypot(sx,sy,1);
     nor[p]=-sx*n;nor[p+1]=-sy*n;nor[p+2]=n;}
-  // The outer wall: the points where U is above the highest cut and that are joined to the edge of Q through such points.
+  // The outer wall: the points where U is above 0.008 and that are joined to the edge of Q through such points.
   // Everything else lies inside it.
-  const N=NX*NY,out=new Uint8Array(N),st2=new Int32Array(N),top=ZC[3];let ns=0;
+  const N=NX*NY,out=new Uint8Array(N),st2=new Int32Array(N),top=Z8;let ns=0;
   const high=q=>!(z[q]<=top);                                                              // NaN (no value) counts as high
   for(let q=0;q<N;q++){const i=q%NX,j=(q-i)/NX;if((i===0||j===0||i===NX-1||j===NY-1)&&high(q)){out[q]=1;st2[ns++]=q;}}
   while(ns){const q=st2[--ns],i=q%NX;
@@ -6457,12 +6557,12 @@ function buildSurface(){
   const P=new THREE.BufferAttribute(pos,3),Nn=new THREE.BufferAttribute(nor,3);
   const geo=k=>{const g=new THREE.BufferGeometry();g.setAttribute('position',P);g.setAttribute('normal',Nn);g.setIndex(new THREE.BufferAttribute(idx[k].subarray(0,cnt[k]),1));return g;};
   // The walls inside are drawn first, then the outer wall over them. A part drawn as one wall takes three steps: one
-  // with no colour that finds its nearest wall, and two that paint only that wall, where no safe set lies behind it
-  // and, fainter, where one does (the safe sets have left their mark on the picture). The glass inside is drawn whole,
-  // every wall, in two steps (with and without a safe set behind).
-  surfU={value:cuts?1:0};const zc={value:new THREE.Vector4(ZC[0],ZC[1],ZC[2],ZC[3])};
+  // with no colour that finds its nearest wall, and two that paint only that wall, where the safe set does not lie
+  // behind it and, fainter, where it does (the safe set has left its mark on the picture). The glass inside is drawn
+  // whole, every wall, in two steps (with and without the safe set behind).
+  surfU={value:cuts?1:0};
   const mat=(veil,inner,band,more)=>new THREE.ShaderMaterial(Object.assign({vertexShader:SURF_VS,fragmentShader:SURF_FS,
-    uniforms:{glass:surfU,cuts:zc,veil:{value:veil},inner:{value:inner},band:{value:band}},side:THREE.DoubleSide,transparent:true},more));
+    uniforms:{glass:surfU,cut:uCut,top:uTop,veil:{value:veil},inner:{value:inner},band:{value:band}},side:THREE.DoubleSide,transparent:true},more));
   const paint=fn=>({depthWrite:false,depthFunc:THREE.EqualDepth,stencilWrite:true,stencilFunc:fn,stencilRef:1});
   const pile=fn=>({depthWrite:false,stencilWrite:true,stencilFunc:fn,stencilRef:1});
   const one=(inner,band)=>[mat(1,inner,band,{colorWrite:false}),mat(1,inner,band,paint(THREE.NotEqualStencilFunc)),mat(.4,inner,band,paint(THREE.EqualStencilFunc))];
@@ -6470,29 +6570,48 @@ function buildSurface(){
   [[gi,one(1,2)],[gi,[mat(1,1,1,pile(THREE.NotEqualStencilFunc)),mat(.4,1,1,pile(THREE.EqualStencilFunc))]],[go,one(0,2)],[go,one(0,1)]].forEach(([g,ms])=>
     ms.forEach(m=>{const o=new THREE.Mesh(g,m);o.renderOrder=order++;o.frustumCulled=false;gSurf.add(o);}));
 }
-// each safe set, a sheet at the height of its bound
-function buildCuts(){
-  const v=VS,tex=covTex(v),gl=v.R.getContext(),soft=gl.getParameter(gl.SAMPLES)>1?1:0;
+// The cut: the safe set of the bound of the slider, a blue sheet at the height of that bound, on its plane, a very
+// light grey sheet with its outline, drawn before the glass surface. Both follow the bound (markLevel).
+function buildCut(){
+  const v=VS,gl=v.R.getContext(),soft=gl.getParameter(gl.SAMPLES)>1?1:0;
   const x0=-HG/2/(QC1-QC0),x1=(SS.NC-.5)*HG/(QC1-QC0),y0=x0,y1=(SS.NP-.5)*HG/(QC1-QC0);
-  for(let k=0;k<4;k++){const zk=ZC[k]+.003;
-    const m=new THREE.Mesh(quad([x0,y0,zk,x1,y0,zk,x1,y1,zk,x0,y1,zk]),new THREE.ShaderMaterial({vertexShader:LAM_VS,fragmentShader:LAM_FS,side:THREE.DoubleSide,
-      stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp,uniforms:{map:{value:tex},pick:{value:pick(k)},soft:{value:soft}}}));
-    if(soft){m.onBeforeRender=r=>{const g=r.getContext();g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);};m.onAfterRender=r=>{const g=r.getContext();g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);};}
-    gLam.add(m);}
-  // the plane of the selected safe set: a very light grey sheet with its outline, drawn before the glass surface
+  mCut=new THREE.Mesh(quad([x0,y0,0,x1,y0,0,x1,y1,0,x0,y1,0]),new THREE.ShaderMaterial({vertexShader:LAM_VS,fragmentShader:LAM_FS,side:THREE.DoubleSide,
+    stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp,uniforms:{map:{value:covTex(v)},soft:{value:soft}}}));
+  if(soft){mCut.onBeforeRender=r=>{const g=r.getContext();g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);};mCut.onAfterRender=r=>{const g=r.getContext();g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);};}
+  mCut.frustumCulled=false;gLam.add(mCut);
   mEdge=new THREE.Group();
   const sheet=new THREE.Mesh(quad([0,0,0,1,0,0,1,YM,0,0,YM,0]),new THREE.MeshBasicMaterial({color:0x566172,transparent:true,opacity:.11,side:THREE.DoubleSide,depthWrite:false}));
-  sheet.renderOrder=.5;mEdge.add(sheet);mEdge.add(lines(rect(0,1,0,YM,0),0x97a4ac,1));gLam.add(mEdge);
+  sheet.renderOrder=.5;sheet.frustumCulled=false;mEdge.add(sheet);mEdge.add(lines(rect(0,1,0,YM,0),0x97a4ac,1));gLam.add(mEdge);
   gLam.visible=cuts;markLevel();
 }
-// The four safe sets are always there, all in the same blue. The selected one is told by its plane, just under its sheet.
-function markLevel(){if(mEdge)mEdge.position.z=ZC[level]+.0015;}
+function markLevel(){
+  const z=zOf(u0());uCut.value=z;uTop.value=Math.max(z,Z8);
+  if(mCut){mCut.position.z=z+.003;mEdge.position.z=z+.0015;}
+}
 function setCuts(on){
   cuts=on;$('cutSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',(b.dataset.cuts==='1')===on));
-  if(gLam)gLam.visible=on;if(surfU)surfU.value=on?1:0;VS.draw();PC.refreshGuide();
+  if(gLam)gLam.visible=on;if(gDotS)gDotS.visible=on;if(surfU)surfU.value=on?1:0;VS.draw();PC.refreshGuide();
+}
+// The points of the trajectories and of the saddle on the surface, with the safe set shown: each one lies on what is
+// seen from above at its place: the surface where it rises above the cut and is drawn, and the plane of the cut elsewhere.
+// In red, where the controlled trajectory leaves the plane after each correction; in black, joined by lines, the
+// crossings of the uncontrolled one; in green, the chaotic saddle.
+function buildDotsS(){
+  if(!gDotS)return;clear(gDotS);gDotS.visible=cuts;if(!SS)return;
+  const v=VS,W=QC1-QC0,zc=zOf(u0()),NX=UD?UD.NX:0;
+  const put=(pos,k,c,p)=>{let z=zc;if(UD){const h=UD.z[Math.round((p-QP0)/(5*HG))*NX+Math.round((c-QC0)/(5*HG))];if(h>z&&h<=ZS)z=h;}       // above UTOP the surface is not drawn: the plane is seen
+    pos[3*k]=(c-QC0)/W;pos[3*k+1]=(p-QP0)/W;pos[3*k+2]=z+.006;};
+  if(unc){const n=unc.pts.length/2,pos=new Float32Array(3*n),seg=[];
+    for(let i=0;i<n;i++){put(pos,i,unc.pts[2*i],unc.pts[2*i+1]);if(i)seg.push(pos[3*i-3],pos[3*i-2],pos[3*i-1],pos[3*i],pos[3*i+1],pos[3*i+2]);}
+    if(seg.length){const sg=lines(seg,0x000000,.5);sg.renderOrder=.6;gDotS.add(sg);}
+    gDotS.add(dots(pos,[.067,.067,.067],v.dot,.7,true));}
+  if(ctrl){const n=ctrl.length/6,pos=new Float32Array(3*n);for(let i=0;i<n;i++)put(pos,i,ctrl[6*i+4],ctrl[6*i+5]);
+    gDotS.add(dots(pos,[.863,.149,.149],v.dot,.7,true));}
+  if(showSad&&SAD){const n=SAD.length/2,pos=new Float32Array(3*n);for(let i=0;i<n;i++)put(pos,i,SAD[2*i],SAD[2*i+1]);
+    gDotS.add(dots(pos,[.07,.59,.31],v.sad,.8,true));}
 }
 // numbers and names of the three axes: C and P along the edges of the base on the side of the viewer, U on the
-// vertical edge seen leftmost (in units of 0.001), with the bounds of the four cuts in blue and a mark at the selected one
+// vertical edge seen leftmost (in units of 0.001), with the bound of the slider in blue, at the height of the cut
 function labelsS(cx,v){
   if(!gSurf)return;
   const big=!PC.isMobile(),fs=big?16:13,fn=big?19:16,ink='#566172',halo='rgba(253,253,254,.85)';
@@ -6534,11 +6653,18 @@ function labelsS(cx,v){
   cx.stroke();
   {const p=P(e[1],e[2],FL);cx.textAlign='right';cx.font=fs+'px '+PC.MF;cx.strokeStyle=ink;cx.lineWidth=1.2;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(p[0]-7,p[1]);cx.stroke();
     cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=ink;text('0',p[0]-11,p[1]);}
+  // the bound of the slider, in blue and with a mark, at the height of the cut: its number takes the place of the
+  // numbers of the axis that it would touch
+  const pc=cuts&&SS?P(e[1],e[2],zOf(u0())):null;
   cx.textAlign='right';cx.font=fs+'px '+PC.MF;
-  TICKS.forEach((t,k)=>{const p=P(e[1],e[2],zOf(t[0])),cut=cuts&&k<4,col=cut?BLUE:ink;
-    cx.strokeStyle=col;cx.lineWidth=cut?1.8:1.2;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(p[0]-7,p[1]);cx.stroke();
-    cx.font=(cut&&k===level?'bold ':'')+fs+'px '+PC.MF;cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=col;text(t[1],p[0]-11,p[1]);
-    if(cut&&k===level){const x=p[0]-17-cx.measureText(t[1]).width,h=fs*.36;cx.beginPath();cx.moveTo(x,p[1]);cx.lineTo(x-h*1.5,p[1]-h);cx.lineTo(x-h*1.5,p[1]+h);cx.closePath();cx.fill();}});
+  TICKS.forEach(t=>{const p=P(e[1],e[2],zOf(t[0]));
+    cx.strokeStyle=ink;cx.lineWidth=1.2;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(p[0]-7,p[1]);cx.stroke();
+    if(pc&&Math.abs(p[1]-pc[1])<fs*.95)return;
+    cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=ink;text(t[1],p[0]-11,p[1]);});
+  if(pc){const t=String(psig(u0()*1e3,3)),h=fs*.36;
+    cx.strokeStyle=BLUE;cx.lineWidth=1.8;cx.beginPath();cx.moveTo(pc[0],pc[1]);cx.lineTo(pc[0]-7,pc[1]);cx.stroke();
+    cx.font='bold '+fs+'px '+PC.MF;cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=BLUE;text(t,pc[0]-11,pc[1]);
+    const x=pc[0]-17-cx.measureText(t).width;cx.beginPath();cx.moveTo(x,pc[1]);cx.lineTo(x-h*1.5,pc[1]-h);cx.lineTo(x-h*1.5,pc[1]+h);cx.closePath();cx.fill();}
   cx.textAlign='left';cx.textBaseline='alphabetic';cx.fillStyle='#1c2430';
   // the numbers of the vertical axis are U in units of 0.001
   const parts=['i:U','g:0.22','r:(×10','p:−3','r:)'],fu=fn-1;cx.save();cx.globalAlpha=0;const w=PC.mtext(cx,0,0,fu,parts);cx.restore();
@@ -6546,17 +6672,18 @@ function labelsS(cx,v){
 }
 
 // ------------------------------ the controlled trajectory in phase space ------------------------------
-// The plane R = 0.5 with the selected safe set on it. It is drawn after the trajectory: the part of the
+// The plane R = 0.5 with the safe set of the bound of the slider on it. It is drawn after the trajectory: the part of the
 // trajectory behind the plane is seen through it, veiled, and the part in front is clean.
-const PLANE_FS=`uniform sampler2D map;uniform vec4 pick;varying vec2 vUv;
-void main(){float a=dot(texture2D(map,vUv),pick)*.92;gl_FragColor=vec4(mix(vec3(.96,.97,.988),vec3(.2,.4,.733),a),a+.72*(1.-a));}`;
+const PLANE_FS=`uniform sampler2D map;varying vec2 vUv;
+void main(){float a=texture2D(map,vUv).r*.92;gl_FragColor=vec4(mix(vec3(.96,.97,.988),vec3(.2,.4,.733),a),a+.72*(1.-a));}`;
 // small round dots on the plane, a hair in front of it: in red, where the trajectory leaves the plane after each
-// correction; in green, the chaotic saddle
+// correction; in green, the chaotic saddle. On the surface (solid = true) they are drawn before the glass, and keep
+// their place in depth so that a wall behind them does not cover them
 const DOT_VS=`uniform float px;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z-=.0007;gl_PointSize=px;}`;
 const DOT_FS=`uniform vec3 col;void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;gl_FragColor=vec4(col,1.-smoothstep(.6,1.,r));}`;
-function dots(pos,col,px,order){
+function dots(pos,col,px,order,solid){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  const d=new THREE.Points(g,new THREE.ShaderMaterial({vertexShader:DOT_VS,fragmentShader:DOT_FS,transparent:true,depthWrite:false,uniforms:{px,col:{value:new THREE.Vector3(col[0],col[1],col[2])}}}));
+  const d=new THREE.Points(g,new THREE.ShaderMaterial({vertexShader:DOT_VS,fragmentShader:DOT_FS,transparent:true,depthWrite:!!solid,uniforms:{px,col:{value:new THREE.Vector3(col[0],col[1],col[2])}}}));
   d.renderOrder=order;d.frustumCulled=false;return d;
 }
 let gTraj=null,gUnc=null,gSad=null,mPlane=null;
@@ -6572,14 +6699,14 @@ function buildBox(){
 function buildPlane(){
   const c0=QC0-HG/2,c1=QC0+(SS.NC-.5)*HG,p0=QP0-HG/2,p1=QP0+(SS.NP-.5)*HG;
   mPlane=new THREE.Mesh(quad([RS,c0,p0,RS,c1,p0,RS,c1,p1,RS,c0,p1]),new THREE.ShaderMaterial({vertexShader:LAM_VS,fragmentShader:PLANE_FS,side:THREE.DoubleSide,
-    transparent:true,depthWrite:false,uniforms:{map:{value:covTex(VT)},pick:{value:pick(level)}}}));
+    transparent:true,depthWrite:false,uniforms:{map:{value:covTex(VT)}}}));
   mPlane.renderOrder=1;VT.scene.add(mPlane);
 }
 // The trajectories, as the threads of the 3D systems, the controlled one in amber and the uncontrolled one in
 // black: one thread for each flight between two crossings, so that every flight starts and ends exactly on its
 // points of the plane. All are shaded as one body.
 function buildTraj(){
-  const v=VT;if(!gTraj)return;clear(gTraj);clear(gUnc);if(mPlane)mPlane.material.uniforms.pick.value=pick(level);
+  const v=VT;if(!gTraj)return;clear(gTraj);clear(gUnc);
   const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],ms=[];
   const add=(segs,color,group)=>{for(const seg of segs){for(let i=0;i<seg.length;i++){const k=i%3,x=seg[i];if(x<lo[k])lo[k]=x;if(x>hi[k])hi[k]=x;}
     const m=PC.threadMesh(seg,color,v.res,v.px);if(m){ms.push(m);group.add(m);}}};
@@ -6610,8 +6737,8 @@ function labelsT(cx,v){
   cx.textAlign='left';cx.textBaseline='alphabetic';cx.fillStyle='#2f62b0';
   PC.mtext(cx,v.X(RS,QC1)+(v.sa<0?7:-58),v.Y(RS,QC1,QP1)-7,big?16:14,['i:R','r: = 0.5'],halo);
   // on a phone the discs go at the right, clear of the names of the axes
-  cx.font=(big?16:14)+'px '+PC.MF;const rm=Math.max(1.5,Math.max(XI0,U0S[level])*v.s);
-  legend(cx,big?14:v.W-12-cx.measureText('u0 = '+psig(U0S[level],3)).width-8-2*rm,H-14,v.s,halo);
+  cx.font=(big?16:14)+'px '+PC.MF;const rm=Math.max(1.5,Math.max(XI0,u0())*v.s);
+  legend(cx,big?14:v.W-12-cx.measureText('u0 = '+fu(u0())).width-8-2*rm,H-14,v.s,halo);
 }
 
 // ------------------------------ state of the view ------------------------------
@@ -6619,24 +6746,28 @@ function texts(){
   $('si').textContent=SS&&view==='S'?SS.share[level].toFixed(1)+' % of Q':'';
   $('ti').textContent=traj?'largest control '+psig(maxU,3):'';
 }
-function redraw(){buildTraj();texts();draw0();VT.draw();PC.refreshGuide();}
+function redraw(){buildTraj();buildDotsS();texts();draw0();VS.draw();VT.draw();}
 const newSeed=()=>Date.now()%2147483646+1;
 // Controlled: a new controlled trajectory from a new point of the safe set (an uncontrolled one on screen follows it there)
 function newCtrl(){if(!SS){start();return;}seed0=newSeed();pickStart();runCtrl();if(unc)runUnc();redraw();}
 // Uncontrolled: another uncontrolled trajectory from the same point
 function newUnc(){if(!SS){start();return;}if(q0<0){seed0=newSeed();pickStart();}useed=newSeed();runUnc();redraw();}
 function clearOrbits(){traj=ctrl=unc=null;q0=-1;maxU=0;setSad(false);redraw();}
-// a new control bound: the trajectories on screen are computed again with its safe set
+// A new control bound: its safe set in every picture, and the trajectories on screen computed again with it. While the
+// slider moves, the pictures are made once per frame, for its last place.
+let lvRaf=0;
+function label(){$('u0v').textContent=fu(u0())+(level===0?' (min)':'');}
 function setLevel(k){
-  level=k;markLevel();
-  if(SS&&(traj||unc)){const c=!!traj,u=!!unc;pickStart();if(c)runCtrl();if(u)runUnc();}
-  if(SS)redraw();VS.draw();
+  level=Math.max(0,Math.min(SS?SS.K-1:0,k));label();
+  if(!lvRaf)lvRaf=requestAnimationFrame(()=>{lvRaf=0;
+    markLevel();
+    if(SS){cover();if(traj||unc){const c=!!traj,u=!!unc;pickStart();if(c)runCtrl();if(u)runUnc();}redraw();}});
 }
 function setSad(on){
   showSad=on;$('sadBtn').classList.toggle('on',on);$('sadBtn').setAttribute('aria-pressed',on);
   if(on&&!SAD&&!loadingS&&typeof DecompressionStream!=='undefined')
     loadingS=fetchBin('mccann/saddle.bin.gz').then(buf=>{SAD=decodeSaddle(buf);loadingS=null;sync();PC.refreshGuide();}).catch(()=>{loadingS=null;setSad(false);});
-  if(gSad)gSad.visible=on;draw0();VT.draw();
+  if(gSad)gSad.visible=on;buildDotsS();draw0();VS.draw();VT.draw();
 }
 // what each picture says while it has nothing to show
 function notes(){
@@ -6647,11 +6778,11 @@ function notes(){
 }
 // builds what can be built with what has arrived so far
 function sync(){
-  if(SS&&!COV){COV=coverage();pickStart();runCtrl();}
+  if(SS&&!COV){COV=cells();cover();$('u0').max=SS.K-1;$('u0').value=level;label();pickStart();runCtrl();}
   if(three===2){
-    if(COV&&!mPlane){buildCuts();buildPlane();buildTraj();}
+    if(COV&&!mPlane){buildCut();buildPlane();buildTraj();}
     if(UD&&!surfU)buildSurface();
-    buildSad();
+    buildSad();buildDotsS();
   }
   texts();notes();draw0();VS.draw();VT.draw();
 }
@@ -6664,7 +6795,7 @@ function start(){
     .catch(()=>{three=0;failU='The 3D view '+LOST;if(!fail)fail=failU;notes();});}
   if(typeof DecompressionStream==='undefined'){fail=failU='This browser cannot read the stored data.';notes();return;}
   if(!SS&&!loading){fail='';
-    loading=fetchBin('mccann/safe.bin.gz').then(buf=>{SS=decodeSafe(buf);loading=null;sync();PC.refreshGuide();})
+    loading=fetchBin('mccann/sets.bin.gz').then(buf=>{SS=decodeSafe(buf);loading=null;sync();PC.refreshGuide();})
       .catch(()=>{loading=null;fail='The safe sets '+LOST;notes();});}
   if(view==='U')loadU();
   notes();
@@ -6674,7 +6805,7 @@ function loadU(){
   failU='';loadingU=fetchBin('mccann/U.bin.gz').then(buf=>{UD=decodeU(buf);loadingU=null;sync();})
     .catch(()=>{loadingU=null;failU='The safety function '+LOST;notes();});
 }
-// the picture on the left: the safe set of the selected bound (S) or the safety function (U)
+// the picture on the left: the safe set of the bound of the slider (S) or the safety function (U)
 function setView(v){
   view=v;$('viewSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
   $('root').classList.toggle('u-view',v==='U');$('ttl').textContent=v==='U'?'Safety function':'Safe set';
@@ -6691,7 +6822,7 @@ $('main').appendChild($('orb'));   // on a phone it sits at the top of the plot,
 $('reset1').addEventListener('click',()=>{if(view==='U')VS.reset();else reset0();});$('reset').addEventListener('click',VT.reset);
 $('ctrlBtn').addEventListener('click',newCtrl);$('uncBtn').addEventListener('click',newUnc);
 $('sadBtn').addEventListener('click',()=>setSad(!showSad));$('clrBtn').addEventListener('click',clearOrbits);
-$('u0').addEventListener('change',e=>setLevel(+e.target.value));
+$('u0').addEventListener('input',e=>setLevel(+e.target.value));
 
 // what the guide says of the surface, in its view
 function surfGuide(){
@@ -6699,7 +6830,7 @@ function surfGuide(){
   return `<p><b>${L}, safety function view.</b> The safety function ${g("U(C,P)","U(C, P)")} on the region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}: for each crossing point, the smallest control bound that avoids the extinction of the predator forever, whatever the disturbances. It was computed beforehand on a grid of 4001 × 4961 points with the recursion</p>
 ${G.recur("q")}
 <p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The numbers on the vertical axis are ${g("U","U")} in units of ${g("10^{-3}","0.001")}: 2.61 stands for ${g("U=0.00261")}. The height grows as ${g("\\log\\left[1+(U-\\min U)/10^{-4}\\right]","log[1 + (U − min U)/0.0001]")}, which opens up the lowest values, where the safe sets are. The axis starts at ${g("U=0")}: the empty space below the lowest point of the surface, ${g("\\min U\\approx 0.00261","min U ≈ 0.00261")}, holds the bounds for which there is no safe set. Between 0 and 2.61 the scale changes, and the axis is broken there. The surface is drawn up to ${g("U=0.018")}, a little above its highest value inside the outer wall, 0.0154, on the crest of the spiral, so that it is seen that nothing inside is cut: higher up there is only the outer wall, which would hide the safe sets.</p>
-<p><b>Show safe sets</b> cuts the surface at four heights. Each cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of one control bound, ${g("u_0=0.00261")}, 0.003, 0.004 and 0.008, so the safe set grows with ${u}. The lowest one is the smallest bound with safe points in both parts of the plane, and three of the four bounds are not larger than ${xi}. Below the highest cut the surface is drawn as glass, so that the cuts are seen inside it: fainter on the outer wall, more solid on the walls inside it, the tubes that rise through the safe sets. The four are always shown, all in the same blue: the plane of the selected one is tinted in a very light grey and its bound is marked on the vertical axis. <b>Only U</b> shows the surface alone.</p>
+<p><b>Show safe set</b> cuts the surface at the height of the ${u} of the slider. The cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of that bound, on a plane tinted in a very light grey, and the bound is marked in blue on the vertical axis. Move the slider and the cut moves with it: it starts at the lowest point of the surface, where the safe set is smallest, and it grows as it rises, until at ${g("u_0=0.016")} it fills everything inside the outer wall. The lowest bound, 0.00261, is the smallest one with safe points in both parts of the plane. So that the cut is seen inside it, the surface is drawn as glass from the floor up to the cut, and at least up to ${g("U=0.008")}: fainter on the outer wall, more solid on the walls inside it, the tubes that rise through the safe set. The points of the trajectories and of the chaotic saddle are drawn there too, on the cut where they belong to the safe set and on the surface where they do not. <b>Only U</b> shows the surface alone.</p>
 `;
 }
 function guideM(){
@@ -6712,15 +6843,15 @@ ${G.lines(["\\dot R=R\\left(1-\\dfrac{R}{K}\\right)-x_c\\,y_c\\,\\dfrac{C\\,R}{R
 <h3>The control problem</h3>
 <p>The trajectory is corrected only on the plane ${g("R=0.5")}. It crosses that plane twice in every turn, once towards larger ${g("R","R")} and once towards smaller ${g("R","R")}, in two different parts of the plane. It is corrected once per turn: each time it comes back to the plane and crosses it in the sense in which it left. The map ${g("f","f")} that takes one of those crossing points ${g("q=(C,P)","q = (C, P)")} to the next is a map of the plane, so the problem becomes two-dimensional:</p>
 ${G.eq("q","f")}
-<p>${G.bounds("q","f")} Both act on the plane. Between two crossings the system evolves on its own. Here ${g("\\xi_0=0.004","ξ₀ = 0.004")} is fixed and ${u} is chosen among four values: for this system the safety function takes too long to compute in a browser, so it was computed beforehand.</p>
+<p>${G.bounds("q","f")} Both act on the plane. Between two crossings the system evolves on its own. Here ${g("\\xi_0=0.004","ξ₀ = 0.004")} is fixed and ${u} moves with the slider, in ${SS?SS.K:53} steps, from 0.00261, the lowest bound with a safe set, to 0.016: for this system the safety function takes too long to compute in a browser, so it was computed beforehand, and with it the safe set of each of those bounds.</p>
 <h3>What is drawn and how it was obtained</h3>
-${sU?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}, with the safe set of the selected ${u} in <b>blue</b>: the crossing points from which the predator can be kept alive forever with corrections never larger than ${u}, whatever the disturbances. It is the set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of the safety function, which was computed beforehand on a grid of 4001 × 4961 points. It has two separate parts, one for each sense of crossing (see below), and it grows with ${u}. Above the picture, the share of ${g("Q","Q")} that it takes. The discs show the size of ${xi} and ${u}.</p>
-${sU?SURF:''}<p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>. It starts at a point of the selected safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}, and a random choice shows how widely the controlled trajectories can spread. The <b>red points</b>, in both pictures, are where it leaves the plane after each correction, always inside the blue set, and zooming in shows the corrections as short red segments. It is integrated here, in your browser. Above the picture, the largest control used.</p>
-<p><b>Why the red points are on one side only.</b> The trajectory crosses the plane twice in every turn, but only one of the two crossings is a return of the map ${g("f","f")}: the one made in the sense in which the trajectory started. There it receives the disturbance and the control, and that is where the red points are. The other crossing of each turn is made in the opposite sense, in the other part of the plane: nothing is done there, so no red points appear on that side. For the same reason the safe set has two separate parts, one for each sense, on either side of the line ${g("C\\approx 0.407","C ≈ 0.407")} where the trajectories are tangent to the plane. A trajectory that starts in the other part is corrected only there.</p>
+${sU?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}, with the safe set of the ${u} of the slider in <b>blue</b>: the crossing points from which the predator can be kept alive forever with corrections never larger than ${u}, whatever the disturbances. It is the set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of the safety function, which was computed beforehand on a grid of 4001 × 4961 points. It has two parts, one for each sense of crossing (see below), and it grows with ${u}. Above the picture, the share of ${g("Q","Q")} that it takes. The discs show the size of ${xi} and ${u}.</p>
+${sU?SURF:''}<p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>. It starts at a point of the safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}, and a random choice shows how widely the controlled trajectories can spread. The <b>red points</b>, in both pictures, are where it leaves the plane after each correction, always inside the blue set, and zooming in shows the corrections as short red segments. It is integrated here, in your browser. Above the picture, the largest control used.</p>
+<p><b>Why the red points are on one side only.</b> The trajectory crosses the plane twice in every turn, but only one of the two crossings is a return of the map ${g("f","f")}: the one made in the sense in which the trajectory started. There it receives the disturbance and the control, and that is where the red points are. The other crossing of each turn is made in the opposite sense, in the other part of the plane: nothing is done there, so no red points appear on that side. For the same reason the safe set has two parts, one for each sense, on either side of the line ${g("C\\approx 0.407","C ≈ 0.407")} where the trajectories are tangent to the plane. A trajectory that starts in the other part is corrected there. With a large ${u} the two parts touch along that line, and a correction can take the trajectory from one part to the other.</p>
 <h3>Orbits</h3>
 <p><b>Controlled</b> starts a new controlled trajectory at a random point of the safe set. <b>Uncontrolled</b> draws, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind, but no control: sooner or later the predator dies out and the trajectory leaves through the floor of the box. On the section, its crossing points are joined by arrows. Each press draws another one from the same point. <b>Chaotic saddle</b> shows, in <b>green</b>, the points of ${g("Q","Q")} whose trajectory never leaves ${g("Q","Q")} with no disturbance and no control: the set that an uncontrolled trajectory follows for a while before it escapes. It is a thin set of points along an arc in each part of the plane, computed beforehand with the PIM-triple method${SAD?' ('+(SAD.length/2).toLocaleString('en-US')+' points)':''}. <b>Clear</b> removes the trajectories and the saddle.</p>
 <h3>What you can change</h3>
-<p>The view, <b>Safe set</b> or <b>Safety function</b>. The control bound ${u}, among the four values: the safe set changes and the trajectories on screen are computed again with it. In every picture, use the wheel or two fingers to zoom at the pointer; <b>Reset view</b> returns to the start. On the safe set, drag to move the picture. In the 3D pictures, drag to turn, and drag with two fingers, or with Shift pressed, to move.</p>`};
+<p>The view, <b>Safe set</b> or <b>Safety function</b>. The control bound ${u}, with the slider: the safe set changes in every picture and the trajectories on screen are computed again with it. In every picture, use the wheel or two fingers to zoom at the pointer; <b>Reset view</b> returns to the start. On the safe set, drag to move the picture. In the 3D pictures, drag to turn, and drag with two fingers, or with Shift pressed, to move.</p>`};
 }
 
 function _refresh(){size0();VS.size();VT.size();draw0Now();VS.now();VT.now();}
