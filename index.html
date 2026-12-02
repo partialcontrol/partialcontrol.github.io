@@ -652,7 +652,7 @@ body.guide-push #guide{box-shadow:none}
         <div id="d1-phead" class="p-head"></div>
         <div id="d1-pgrid" class="mob-grid"><div id="d1-pcolL" class="mob-col"></div></div>
         <select id="d1-mapSelect" class="sel-title mb" aria-label="Map">
-          <option>Tent map</option><option>Logistic map</option><option>Cubic map</option>
+          <option>Tent map</option><option>Lorenz, maxima of z</option><option>Logistic map</option><option>Cubic map</option>
           <option>Gauss map</option><option>Double-hump map</option><option>Asymmetric Shift map</option>
           <option>Sin map</option><option>Parabola map</option><option>Custom equation</option>
         </select>
@@ -1010,7 +1010,7 @@ body.guide-push #guide{box-shadow:none}
     <h3>Safety function</h3>
     <p>The safety function <span data-tex="U(x)">U(x)</span> gives, for each point of <span class="nw"><span data-tex="Q">Q</span>,</span> the minimum control bound that keeps its orbit in <span data-tex="Q">Q</span> forever. The safe set for a control bound <span data-tex="u_0">u₀</span> is the set of points where <span class="nw"><span data-tex="U(x)\le u_0">U(x) ≤ u₀</span>,</span> so a safe set exists only if <span class="nw"><span data-tex="u_0\ge\min U">u₀ ≥ min U</span>.</span></p>
     <h3>1D maps</h3>
-    <p>Tent, logistic, cubic, Gauss and other maps, or your own equation. Follow controlled and uncontrolled orbits on the cobweb diagram, step through single iterations to see <span class="nw"><span data-tex="f(x)">f(x)</span>,</span> <span data-tex="\xi_n">ξ</span> and <span data-tex="u_n">u</span> as arrows, or switch to the time series. The safety function view plots <span class="nw"><span data-tex="U(x)">U(x)</span>:</span> moving <span data-tex="u_0">u₀</span> floods its valleys, and the flooded intervals are the safe set. The region <span data-tex="Q">Q</span> can be made of up to three intervals, and the computation can be exported as Python and MATLAB scripts.</p>
+    <p>Tent, logistic, cubic, Gauss and other maps, the Lorenz map of the successive maxima of <span data-tex="z">z</span>, or your own equation. Follow controlled and uncontrolled orbits on the cobweb diagram, step through single iterations to see <span class="nw"><span data-tex="f(x)">f(x)</span>,</span> <span data-tex="\xi_n">ξ</span> and <span data-tex="u_n">u</span> as arrows, or switch to the time series. The safety function view plots <span class="nw"><span data-tex="U(x)">U(x)</span>:</span> moving <span data-tex="u_0">u₀</span> floods its valleys, and the flooded intervals are the safe set. The region <span data-tex="Q">Q</span> can be made of up to three intervals, and the computation can be exported as Python and MATLAB scripts.</p>
     <h3>2D maps</h3>
     <p>Hénon, Lozi, Ikeda and Zaslavsky maps, and two flows controlled each time the trajectory crosses a Poincaré section, which makes the problem two-dimensional: the Lorenz system on <span data-tex="z=19">z = 19</span> and the McCann-Yodzis model on <span class="nw"><span data-tex="R=0.5">R = 0.5</span>.</span> For the maps the safe set is computed in your browser on a grid. For the two flows the safe sets were computed beforehand, for several values of each bound, as were the safety function and the chaotic saddle of the McCann-Yodzis model, and the trajectories are integrated in your browser. Drag on the plot to zoom into its structure, edit the limits of <span data-tex="Q">Q</span> on the axes, and overlay controlled orbits, uncontrolled orbits and the chaotic saddle. The safety function view draws <span data-tex="U(x,y)">U(x, y)</span> as a surface you can rotate, with a plane at <span data-tex="u_0">u₀</span> that leaves the safe set below it.</p>
     <h3>3D systems</h3>
@@ -1258,6 +1258,127 @@ const MAP_CONFIGS={
   Amin:0.5,Amax:15,Aval:3.39,Bmin:-2,Bmax:1,Bval:-0.657,usesB:true,Blbl:"offset"},
 "Custom equation":{eq:true,eq1:"",l1:"",l2:"",eq2:"",l3:"",l4:"",
   Amin:-10,Amax:10,Aval:0,Bmin:-10,Bmax:10,Bval:0,usesB:true,Blbl:"B"}};
+
+// The Lorenz map: z_{n+1} = f(z_n), the successive maxima of z of the Lorenz system (sigma = 10, b = 8/3, r = 20), for
+// maxima between 26.8 and 30.8, as in Capeans, Sabuco, Sanjuan and Yorke (2017). On the chaotic set the points where z
+// is maximum lie on a curve (the set is very thin): x = X(z), a cubic fitted beforehand to the maxima of many
+// trajectories, and y = b z / x, since dz/dt = 0 there. From each point of that curve the equations are integrated
+// (RK4, step 0.002) until the next maximum of z, which is found by making the last step again with the part of it
+// that ends where dz/dt = 0 (secant method). It is built the first time the map is chosen: 4001 points.
+const LORENZ="Lorenz, maxima of z",LZ={s:10,b:8/3,r:20,dt:.002,z0:26.8,z1:30.8,n:4001,X:[11.4520077,1.0654209,0.0117695,-0.0019784],zc:28.8,zw:2.2};
+let lorenzPts=null;
+function lorenzMap(){
+  if(lorenzPts)return lorenzPts;
+  const{s,b,r,dt}=LZ,pts=[];let x,y,z;
+  const rk=h=>{                                           // one RK4 step of size h from (x,y,z)
+    const ax=s*(y-x),ay=r*x-x*z-y,az=x*y-b*z;
+    let px=x+.5*h*ax,py=y+.5*h*ay,pz=z+.5*h*az;const bx=s*(py-px),by=r*px-px*pz-py,bz=px*py-b*pz;
+    px=x+.5*h*bx;py=y+.5*h*by;pz=z+.5*h*bz;const cx=s*(py-px),cy=r*px-px*pz-py,cz=px*py-b*pz;
+    px=x+h*cx;py=y+h*cy;pz=z+h*cz;const dx=s*(py-px),dy=r*px-px*pz-py,dz=px*py-b*pz;
+    x+=h/6*(ax+2*bx+2*cx+dx);y+=h/6*(ay+2*by+2*cy+dy);z+=h/6*(az+2*bz+2*cz+dz);};
+  for(let i=0;i<LZ.n;i++){
+    const zi=LZ.z0+i*(LZ.z1-LZ.z0)/(LZ.n-1),t=(zi-LZ.zc)/LZ.zw;
+    x=LZ.X[0]+t*(LZ.X[1]+t*(LZ.X[2]+t*LZ.X[3]));y=b*zi/x;z=zi;
+    rk(dt);let g=x*y-b*z;                                 // a first step leaves the maximum: from here dz/dt < 0
+    for(let k=0;k<20000;k++){
+      const ox=x,oy=y,oz=z,og=g;rk(dt);g=x*y-b*z;
+      if(og>0&&g<=0){                                     // dz/dt changes sign in this step: the next maximum
+        let h0=0,f0=og,h1=dt,f1=g;
+        for(let it=0;it<8&&Math.abs(f1)>1e-12&&f1!==f0;it++){const h=h1-f1*(h1-h0)/(f1-f0);x=ox;y=oy;z=oz;rk(h);h0=h1;f0=f1;h1=h;f1=x*y-b*z;}
+        break;}
+    }
+    pts.push([zi,z]);
+  }
+  return lorenzPts=pts;
+}
+// The same construction, written in the code that Export saves
+const LORENZ_M=`% Map: the Lorenz map, z_{n+1} = f(z_n), the successive maxima of z of the Lorenz system
+% (sigma = 10, b = 8/3, r = 20), as in Capeans, Sabuco, Sanjuan and Yorke, Phil. Trans. R. Soc. A
+% 375, 20160211 (2017). Here x stands for a maximum of z. On the chaotic set the points where
+% z is maximum lie on a curve: xL = X(z), a cubic fitted to the maxima of many trajectories,
+% and yL = b*z/xL (dz/dt = 0). From each point of that curve the equations are integrated
+% (RK4) until the next maximum of z.
+x1 = 26.8;  x2 = 30.8;
+sg = 10; bb = 8/3; rr = 20; dt = 0.002;
+lorenz = @(P) [sg*(P(:,2)-P(:,1)), rr*P(:,1)-P(:,1).*P(:,3)-P(:,2), P(:,1).*P(:,2)-bb*P(:,3)];
+xmap = (x1:0.001:x2)';
+tt = (xmap - 28.8)/2.2;
+xL = 11.4520077 + 1.0654209*tt + 0.0117695*tt.^2 - 0.0019784*tt.^3;
+P = [xL, bb*xmap./xL, xmap];                 % one row per point of the curve: x, y, z
+ymap = nan(size(xmap)); todo = true(size(xmap));
+g = zeros(size(xmap));                       % dz/dt
+for step = 1:20000
+    k1 = lorenz(P); k2 = lorenz(P + dt/2*k1); k3 = lorenz(P + dt/2*k2); k4 = lorenz(P + dt*k3);
+    Pn = P + dt/6*(k1 + 2*k2 + 2*k3 + k4);
+    gn = Pn(:,1).*Pn(:,2) - bb*Pn(:,3);
+    hit = todo & g > 0 & gn <= 0;            % dz/dt changes sign in this step: the next maximum
+    if any(hit)
+        % the last step again, with the part of it that ends where dz/dt = 0 (secant method)
+        P0 = P(hit,:); Pm = Pn(hit,:);
+        h0 = zeros(nnz(hit),1); f0 = g(hit); h1 = dt*ones(nnz(hit),1); f1 = gn(hit);
+        for it = 1:6
+            d = f1 - f0; d(d == 0) = 1;
+            h = h1 - f1.*(h1 - h0)./d;
+            k1 = lorenz(P0); k2 = lorenz(P0 + (h/2).*k1); k3 = lorenz(P0 + (h/2).*k2); k4 = lorenz(P0 + h.*k3);
+            Pm = P0 + (h/6).*(k1 + 2*k2 + 2*k3 + k4);
+            h0 = h1; f0 = f1; h1 = h; f1 = Pm(:,1).*Pm(:,2) - bb*Pm(:,3);
+        end
+        ymap(hit) = Pm(:,3); todo(hit) = false;
+    end
+    P = Pn; g = gn;
+    if ~any(todo), break; end
+end
+gridx = max((x2-x1)/5000, min((x2-x1)/1500, control/40));
+xmin = min(xmap); xmax = max(xmap);
+`;
+const LORENZ_PY=`# Map: the Lorenz map, z_{n+1} = f(z_n), the successive maxima of z of the Lorenz system
+# (sigma = 10, b = 8/3, r = 20), as in Capeans, Sabuco, Sanjuan and Yorke, Phil. Trans. R. Soc. A
+# 375, 20160211 (2017). Here x stands for a maximum of z. On the chaotic set the points where
+# z is maximum lie on a curve: xL = X(z), a cubic fitted to the maxima of many trajectories,
+# and yL = b*z/xL (dz/dt = 0). From each point of that curve the equations are integrated
+# (RK4) until the next maximum of z.
+x1, x2 = 26.8, 30.8
+sg, bb, rr, dt = 10.0, 8.0 / 3.0, 20.0, 0.002
+
+def lorenz(P):
+    return np.column_stack([sg * (P[:, 1] - P[:, 0]), rr * P[:, 0] - P[:, 0] * P[:, 2] - P[:, 1],
+                            P[:, 0] * P[:, 1] - bb * P[:, 2]])
+
+def rk4(P, h):
+    k1 = lorenz(P); k2 = lorenz(P + h / 2 * k1); k3 = lorenz(P + h / 2 * k2); k4 = lorenz(P + h * k3)
+    return P + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+
+xmap = np.linspace(x1, x2, 4001)
+tt = (xmap - 28.8) / 2.2
+xL = 11.4520077 + 1.0654209 * tt + 0.0117695 * tt**2 - 0.0019784 * tt**3
+P = np.column_stack([xL, bb * xmap / xL, xmap])   # one row per point of the curve: x, y, z
+ymap = np.full(xmap.shape, np.nan)
+todo = np.ones(xmap.shape, dtype=bool)
+g = np.zeros(xmap.shape)                          # dz/dt
+for step in range(20000):
+    Pn = rk4(P, dt)
+    gn = Pn[:, 0] * Pn[:, 1] - bb * Pn[:, 2]
+    hit = todo & (g > 0) & (gn <= 0)              # dz/dt changes sign in this step: the next maximum
+    if hit.any():
+        # the last step again, with the part of it that ends where dz/dt = 0 (secant method)
+        P0, Pm = P[hit], Pn[hit]
+        h0, f0, h1, f1 = np.zeros(hit.sum()), g[hit], np.full(hit.sum(), dt), gn[hit]
+        for it in range(6):
+            d = f1 - f0
+            d[d == 0] = 1
+            h = h1 - f1 * (h1 - h0) / d
+            Pm = rk4(P0, h[:, None])
+            h0, f0, h1, f1 = h1, f1, h, Pm[:, 0] * Pm[:, 1] - bb * Pm[:, 2]
+        ymap[hit] = Pm[:, 2]
+        todo[hit] = False
+    P, g = Pn, gn
+    if not todo.any():
+        break
+gridx = max((x2 - x1) / 5000, min((x2 - x1) / 1500, control / 40))
+xmin, xmax = xmap[0], xmap[-1]
+`;
+// its points are made the first time it is chosen; its own bounds and region, those of that paper
+MAP_CONFIGS[LORENZ]={eq:false,get data(){return lorenzMap();},dist:0.08,ctrl:0.055,defQ:[27.3,30.7]};
 
 function computeGridx(xn,xx,c){return Math.max((xx-xn)/20000,Math.min((xx-xn)/3000,c/40));}
 function sculpt(ctrl,dist,rQ,xn,xx,xm,ym,gx){
@@ -1711,7 +1832,7 @@ $("rateInput").value=S.rate.toFixed(2);$("rateInput").style.borderColor=S.rateLo
 for(let i=0;i<6;i++){const v=isNaN(S.regionQ[i])?"":sig(S.regionQ[i],4);$("q"+i).value=v;}
 if(typeof syncMobQ==='function')syncMobQ();
 $("x0input").value=sig(S.x0,4);$("x0slider").min=S.xmin;$("x0slider").max=S.xmax;$("x0slider").step=(S.xmax-S.xmin)/500;$("x0slider").value=S.x0;
-$("numIter").value=S.numIter;$("paramAval").textContent=sig(S.paramA,3);$("paramBval").textContent=sig(S.paramB,3);
+$("numIter").value=S.numIter;$("paramAval").textContent=S.eqEnabled?sig(S.paramA,3):"–";$("paramBval").textContent=S.eqEnabled?sig(S.paramB,3):"–";
 const ms={iterations:"btnIter",controlled_activate:"btnCheck",controlled_iterates:"btnCtrlIter"};
 const cs={iterations:"btn-unctrl",controlled_activate:"btn-blue",controlled_iterates:"btn-ctrl"};
 for(const[m,id]of Object.entries(ms))$(id).className="btn "+(S.mode===m?cs[m]:"btn-inactive");
@@ -1747,7 +1868,7 @@ $("paramAslider").min=cf.Amin;$("paramAslider").max=cf.Amax;$("paramAslider").va
 $("paramBslider").min=cf.Bmin;$("paramBslider").max=cf.Bmax;$("paramBslider").value=cf.Bval;$("paramBslider").step=(cf.Bmax-cf.Bmin)/1000;
 rebuildEq();S.dist=0.02;S.ctrl=0.015;
 S._origL1=cf.l1;S._origL2=cf.l2;S._origL3=cf.l3;S._origL4=cf.l4;}
-else{S.eqEnabled=false;processMap(cf.data);S.dist=0.02;S.ctrl=0.015;S.usesB=true;}
+else{S.eqEnabled=false;["eq1","eq2","l1","l2","l3","l4"].forEach(id=>{$(id).value="";});processMap(cf.data);S.dist=cf.dist;S.ctrl=cf.ctrl;S.usesB=true;}     // a map given by its points: nothing to type
 if(cf.defQ)S.regionQ=[cf.defQ[0],cf.defQ[1],NaN,NaN,NaN,NaN];else S.regionQ=[S.xmin,S.xmax,NaN,NaN,NaN,NaN];S.x0=S.xmin+(S.xmax-S.xmin)/3;S.showFsafe=false;if(S.mode!=="safety")S.mode="controlled_iterates";if(S.rateLocked){S.ctrl=S.dist*S.rate;}syncUI();redraw();}
 
 function rebuildEq(){const d=genMapFromEq($("eq1").value,$("l1").value,$("l2").value,$("eq2").value,$("l3").value,$("l4").value,S.paramA,S.paramB);
@@ -1799,29 +1920,7 @@ function js2mat(s){return s.replace(/Math\.sin/g,'sin').replace(/Math\.cos/g,'co
 const eq1m=js2mat(eq1raw), eq2m=js2mat(eq2raw);
 const rQ=S.regionQ.filter(v=>!isNaN(v));
 let rQstr='['; for(let i=0;i<rQ.length;i++){rQstr+=(i?', ':'')+sig(rQ[i],6);} rQstr+=']';
-const ml=`% Sabuco, J., Zambrano, S., Sanjuan, M.A.F., Yorke, J.A.
-% "Finding safety in partially controllable chaotic systems"
-% Commun. Nonlinear Sci. Numer. Simul. 17(11), 4274-4280 (2012)
-% doi: 10.1016/j.cnsns.2012.02.033
-%
-% Partial control method for transient chaos with bounded noise.
-% Computes the safe set: the largest subset of Q where trajectories
-% can be kept forever despite disturbances, using bounded control.
-% The safe set serves as target for the control at each iteration.
-
-clear; close all; clc;
-
-% Parameters
-A = ${sig(S.paramA,6)};
-B = ${sig(S.paramB,6)};
-disturbance = ${sig(S.dist,6)};
-control     = ${sig(S.ctrl,6)};
-regionQ = ${rQstr};
-x0 = ${sig(S.x0,6)};
-n_iterations = ${S.numIter};
-use_min_control = ${S.strategy==='min'?'true':'false'};
-
-% Map definition (piecewise)
+const lor=S.mapName===LORENZ,mapM=lor?LORENZ_M:`% Map definition (piecewise)
 x1 = ${l1||'NaN'};  x2 = ${l2||'NaN'};
 f1 = @(x) ${eq1m||'NaN'};
 x3 = ${l3||'NaN'};  x4 = ${l4||'NaN'};
@@ -1839,7 +1938,28 @@ end
 xmap = [xvec1; xvec2]; ymap = [yvec1; yvec2];
 [xmap, idx] = unique(xmap); ymap = ymap(idx);
 xmin = min(xmap); xmax = max(xmap);
+`;
+const ml=`% Sabuco, J., Zambrano, S., Sanjuan, M.A.F., Yorke, J.A.
+% "Finding safety in partially controllable chaotic systems"
+% Commun. Nonlinear Sci. Numer. Simul. 17(11), 4274-4280 (2012)
+% doi: 10.1016/j.cnsns.2012.02.033
+%
+% Partial control method for transient chaos with bounded noise.
+% Computes the safe set: the largest subset of Q where trajectories
+% can be kept forever despite disturbances, using bounded control.
+% The safe set serves as target for the control at each iteration.
 
+clear; close all; clc;
+
+% Parameters
+${lor?"":"A = "+sig(S.paramA,6)+";\nB = "+sig(S.paramB,6)+";\n"}disturbance = ${sig(S.dist,6)};
+control     = ${sig(S.ctrl,6)};
+regionQ = ${rQstr};
+x0 = ${sig(S.x0,6)};
+n_iterations = ${S.numIter};
+use_min_control = ${S.strategy==='min'?'true':'false'};
+
+${mapM}
 % Safe set computation (iterative sculpting algorithm)
 xmin_b = xmin - control - gridx;
 xmax_b = xmax + control + gridx;
@@ -1980,30 +2100,7 @@ const b=new Blob([ml],{type:"text/plain"});const a=document.createElement("a");a
 // Python script
 function js2py(s){return s.replace(/Math\.sin/g,'np.sin').replace(/Math\.cos/g,'np.cos').replace(/Math\.PI/g,'np.pi').replace(/Math\.abs/g,'np.abs').replace(/Math\.sqrt/g,'np.sqrt').replace(/Math\.exp/g,'np.exp').replace(/\^/g,'**');}
 const eq1p=js2py(eq1raw), eq2p=js2py(eq2raw);
-const py=`# Sabuco, J., Zambrano, S., Sanjuan, M.A.F., Yorke, J.A.
-# "Finding safety in partially controllable chaotic systems"
-# Commun. Nonlinear Sci. Numer. Simul. 17(11), 4274-4280 (2012)
-# doi: 10.1016/j.cnsns.2012.02.033
-#
-# Partial control method for transient chaos with bounded noise.
-# Computes the safe set: the largest subset of Q where trajectories
-# can be kept forever despite disturbances, using bounded control.
-# The safe set serves as target for the control at each iteration.
-
-import numpy as np
-import matplotlib.pyplot as plt
-
-# Parameters
-A = ${sig(S.paramA,6)}
-B = ${sig(S.paramB,6)}
-disturbance = ${sig(S.dist,6)}
-control = ${sig(S.ctrl,6)}
-regionQ = ${rQstr}
-x0 = ${sig(S.x0,6)}
-n_iterations = ${S.numIter}
-use_min_control = ${S.strategy==='min'?'True':'False'}
-
-# Map definition (piecewise)
+const mapP=lor?LORENZ_PY:`# Map definition (piecewise)
 x1, x2 = ${l1||'np.nan'}, ${l2||'np.nan'}
 f1 = lambda x: ${eq1p||'np.nan'}
 x3, x4 = ${l3||'np.nan'}, ${l4||'np.nan'}
@@ -2025,7 +2122,29 @@ xmap, ymap = xmap[idx], ymap[idx]
 _, uidx = np.unique(xmap, return_index=True)
 xmap, ymap = xmap[uidx], ymap[uidx]
 xmin, xmax = xmap[0], xmap[-1]
+`;
+const py=`# Sabuco, J., Zambrano, S., Sanjuan, M.A.F., Yorke, J.A.
+# "Finding safety in partially controllable chaotic systems"
+# Commun. Nonlinear Sci. Numer. Simul. 17(11), 4274-4280 (2012)
+# doi: 10.1016/j.cnsns.2012.02.033
+#
+# Partial control method for transient chaos with bounded noise.
+# Computes the safe set: the largest subset of Q where trajectories
+# can be kept forever despite disturbances, using bounded control.
+# The safe set serves as target for the control at each iteration.
 
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Parameters
+${lor?"":"A = "+sig(S.paramA,6)+"\nB = "+sig(S.paramB,6)+"\n"}disturbance = ${sig(S.dist,6)}
+control = ${sig(S.ctrl,6)}
+regionQ = ${rQstr}
+x0 = ${sig(S.x0,6)}
+n_iterations = ${S.numIter}
+use_min_control = ${S.strategy==='min'?'True':'False'}
+
+${mapP}
 # Safe set computation (iterative sculpting algorithm)
 xmin_b = xmin - control - gridx
 xmax_b = xmax + control + gridx
@@ -2472,7 +2591,10 @@ function guide1d(){
     "Sin map":["f(x)=A\\sin(Bx)",1,1],
     "Parabola map":["f(x)=Ax^2+B",1,1]}[S.mapName];
   const pars=EQ?"with "+[EQ[1]&&g("A="+A,"A = "+A),EQ[2]&&g("B="+B,"B = "+B)].filter(Boolean).join(" and ")+", the values of the map panel":"";
-  const what=custom||!EQ?`<p>The black curve is the map ${g("f(x)","f(x)")} typed in the map panel, with ${g("A="+A,"A = "+A)} and ${g("B="+B,"B = "+B)}.`
+  const lor=S.mapName===LORENZ,what=lor?`<p>The black curve is the <b>Lorenz map</b>. The Lorenz system</p>
+${G.lines(["\\dot x=\\sigma(y-x)","\\dot y=x(r-z)-y","\\dot z=xy-bz"])}
+<p>with ${g("\\sigma=10")}, ${g("b=8/3")} and ${g("r=20")} has transient chaos: its trajectories wander around the two fixed points ${g("C^{+}","C+")} and ${g("C^{-}","C−")} for a while and then spiral into one of them. Each time ${g("z","z")} reaches a maximum, its height is noted. On the chaotic set the next maximum depends only on the last one, so the maxima follow a one-dimensional map, ${g("z_{n+1}=f(z_n)","z(n+1) = f(z(n))")}: here ${X} stands for the height of a maximum of ${g("z","z")}. The curve is built here. The points where ${g("z","z")} is maximum lie on a curve of phase space, fitted beforehand to the maxima of many trajectories; from ${LZ.n.toLocaleString("en-US")} points of it, with maxima between ${LZ.z0} and ${LZ.z1}, the equations are integrated until the next maximum. It is the first of the three ways of controlling this system in Capeáns, Sabuco, Sanjuán and Yorke (2017); the other two are in the 2D and 3D tabs. An orbit that leaves ${Q} keeps losing height afterwards: the trajectory is spiralling into ${g("C^{+}","C+")} or ${g("C^{-}","C−")}.`
+    :custom||!EQ?`<p>The black curve is the map ${g("f(x)","f(x)")} typed in the map panel, with ${g("A="+A,"A = "+A)} and ${g("B="+B,"B = "+B)}.`
     :`<p>The black curve is the <b>${S.mapName}</b>,</p>
 <p class="eq">${g(EQ[0],S.mapName)}</p>
 <p>${pars}.`;
