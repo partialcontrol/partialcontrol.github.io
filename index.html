@@ -499,8 +499,8 @@ input[type=range]:disabled{opacity:.35}
   .p3-sec{flex:0 0 calc(50% - 3.5px);box-sizing:border-box;padding:7px 8px 8px;background:#fff;border:1px solid var(--line);border-radius:10px;
     display:flex;flex-direction:column;align-items:stretch;gap:7px}
   .p3-sec .sec-title{font-size:14px;margin:0}
-  .p3-sdc{order:1}
-  .p3-sgrid{order:2}
+  .p3-sdc{order:2}
+  .p3-sgrid{order:1}
   .p3-sec label{gap:6px}
   .p3-sdc input[type=number]{width:72px}
   .p3-sgrid label{font-size:14px;font-weight:700;color:var(--ink)}
@@ -617,7 +617,7 @@ body.guide-push #guide{box-shadow:none}
   #tabs button{padding:0 11px}
 }
 /* ---------- 2D: McCann-Yodzis on a Poincaré section, laid out as the Lorenz section: on the left the safe set (.m3-s)
-   or the safety function (.m3-u), on the right the trajectories; the control bound moves with a slider ---------- */
+   or the safety function (.m3-u), on the right the trajectories; both bounds move with sliders ---------- */
 #m3-root:not(.u-view) .m3-u,#m3-root.u-view .m3-s{display:none}
 #m3-c0,#m3-c1,#m3-c2{position:relative;z-index:1;cursor:grab;touch-action:none}
 #m3-c0:active,#m3-c1:active{cursor:grabbing}
@@ -625,13 +625,12 @@ body.guide-push #guide{box-shadow:none}
 #m3-root .m3-ctl{top:8px;left:8px;right:auto;bottom:auto}
 #m3-root .m3-ctl .seg{background:rgba(238,241,245,.96);box-shadow:0 1px 3px rgba(28,36,48,.14)}
 #m3-root .m3-ctl .seg button{height:30px;font-size:14.5px;padding:0 12px}
-#m3-root .p3-sdc .vlbl{display:flex;align-items:center;gap:7px;color:var(--ink2)}
-.m3-val{font-weight:400;font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
-#m3-root .m3-sorb{order:2}
+/* the box of the bounds, as in the 2D maps: each bound with its slider, side by side on a large screen */
+:is(#p3-root,#m3-root) .p3-sdc .dc-rows{flex:1 0 100%;min-width:0}
 #m3-root .m3-sorb .mob-orbit-row{margin:0}
 #m3-root .m3-sorb .btn.on{background:var(--bg);border-color:#aab4c2;box-shadow:inset 0 1px 2px rgba(28,36,48,.12)}
-@media(min-width:821px){#m3-root .p3-sdc .vlbl,#m3-root .p3-sdc #m3-u0,#m3-root .m3-sorb .mob-orbit-row{flex:1 0 100%}}
-@media(max-width:820px){#m3-root .m3-ctl .seg button{height:28px;font-size:13.5px;padding:0 10px}}
+@media(min-width:821px){#m3-root .m3-sorb{order:2}#m3-root .m3-sorb .mob-orbit-row{flex:1 0 100%}}
+@media(max-width:820px){#m3-root .m3-ctl .seg button{height:28px;font-size:13.5px;padding:0 10px}#m3-root .m3-sorb{order:1}}
 </style>
 </head>
 <body>
@@ -896,8 +895,16 @@ body.guide-push #guide{box-shadow:none}
         <div class="p3-prog"><div class="pb"><div class="pf" id="p3-pf"></div></div><span id="p3-st">Ready</span></div>
       </div>
       <div class="p3-sec p3-sdc"><span class="sec-title">Disturbance and control</span>
-        <label class="vlbl xi"><span data-tex="\xi_0=">ξ₀ =</span><input type="number" id="p3-xi" value="0.09" step="0.01" min="0.01" max="2" aria-label="Disturbance bound"></label>
-        <label class="vlbl u"><span data-tex="u_0=">u₀ =</span><input type="number" id="p3-u0" value="0.07" step="0.01" min="0.01" max="2" aria-label="Control bound"></label>
+        <div class="dc-rows">
+          <div class="param-row">
+            <div class="mob-param-label"><span class="vlbl xi"><span data-tex="\xi_0">ξ₀</span> =</span><input id="p3-xi" class="xi" type="text" value="0.09" aria-label="Disturbance bound"></div>
+            <input id="p3-xis" type="range" min="1" max="1000" step="1" value="1" aria-label="Disturbance bound">
+          </div>
+          <div class="param-row">
+            <div class="mob-param-label"><span class="vlbl u"><span data-tex="u_0">u₀</span> =</span><input id="p3-u0" class="u" type="text" value="0.07" aria-label="Control bound"></div>
+            <input id="p3-u0s" type="range" min="1" max="1000" step="1" value="1" aria-label="Control bound">
+          </div>
+        </div>
       </div>
       <button id="p3-orb" class="btn p3-orb" aria-pressed="false">Controlled orbit in phase space</button>
     </div>
@@ -925,9 +932,16 @@ body.guide-push #guide{box-shadow:none}
       </select>
       <div class="seg p3-view" id="m3-viewSeg" role="tablist" aria-label="View"><button data-view="S" class="on">Safe set</button><button data-view="U">Safety function</button></div>
       <div class="p3-sec p3-sdc"><span class="sec-title">Disturbance and control</span>
-        <span class="vlbl xi"><span data-tex="\xi_0=">ξ₀ =</span><span class="m3-val">0.004</span></span>
-        <label class="vlbl u" for="m3-u0"><span data-tex="u_0=">u₀ =</span><output id="m3-u0v" class="m3-val" for="m3-u0">0.00261 (min)</output></label>
-        <input id="m3-u0" type="range" min="0" max="52" step="1" value="0" aria-label="Control bound">
+        <div class="dc-rows">
+          <div class="param-row">
+            <div class="mob-param-label"><span class="vlbl xi"><span data-tex="\xi_0">ξ₀</span> =</span><output id="m3-xiv" class="val" for="m3-xi">0.004</output></div>
+            <input id="m3-xi" type="range" min="0" max="7" step="1" value="2" aria-label="Disturbance bound">
+          </div>
+          <div class="param-row">
+            <div class="mob-param-label"><span class="vlbl u"><span data-tex="u_0">u₀</span> =</span><output id="m3-u0v" class="val" for="m3-u0">0.00261</output></div>
+            <input id="m3-u0" type="range" min="0" max="52" step="1" value="0" aria-label="Control bound">
+          </div>
+        </div>
       </div>
       <div class="p3-sec m3-sorb"><span class="sec-title">Orbits</span>
         <div class="mob-orbit-row">
@@ -5657,7 +5671,7 @@ const WU=URL.createObjectURL(new Blob([WC],{type:'application/javascript'}));
 // =========================================================================
 //  STATE
 // =========================================================================
-var N,dxG,xV,yV,XI0,U0;
+var N,dxG,xV,yV,XI0,U0,mapN=0,uLive=.07;   // mapN: grid of the map in memory; uLive: the u0 of the panel, which the surface follows at once
 var mXi,mYi,mVl,sBmp,fTraj,cPts;
 // 3D camera — CLOSE-UP view
 var az=-40*Math.PI/180, el=25*Math.PI/180, vD=55, tx=0, ty=0, tz=19;
@@ -5994,25 +6008,26 @@ draw3D();},{passive:false});
 // =========================================================================
 //  MAIN PIPELINE
 // =========================================================================
-async function run(){
+// full: a run asked with the button or with a new grid, which also returns the picture in phase space to its first
+// view. The map is computed only when the grid is new: a change of the bounds keeps it and computes the rest again.
+async function run(full){
 $('go').disabled=true;$('o1').style.display='none';$('o2').style.display='none';
-fTraj=null;cPts=null;sBmp=null;tx=0;ty=0;tz=19;vD=55;
-XI0=parseFloat($('xi').value)||.09;U0=parseFloat($('u0').value)||.08;
+fTraj=null;cPts=null;sBmp=null;if(full){tx=0;ty=0;tz=19;vD=55;}
+XI0=parseFloat($('xi').value)||.09;U0=parseFloat($('u0').value)||.08;uLive=U0;
 if(U0<=0||XI0<=0){setP(0,'Both bounds must be greater than zero');$('go').disabled=false;return;}
-setupC();var t0=performance.now();
+if(full)setupC();var t0=performance.now();
 
 // 1. Map
+if(mapN!==parseInt($('gs').value)){
 setP(1,'Computing the Poincar\u00E9 map');
-await computeMap();
-var t1=performance.now();
-var vn=0;for(var i=0;i<N*N;i++)vn+=mVl[i];
-setP(56,'Poincar\u00E9 map computed');
+await computeMap();mapN=N;
+setP(56,'Poincar\u00E9 map computed');}
 
 // 2. Sculpt
 var nS=await sculpt();
 var t2=performance.now();
 $('si').textContent=nS.toLocaleString()+' safe points';
-if(nS===0){setP(100,'No safe set: increase the control bound');drawSS();$('go').disabled=false;$('go').textContent='Recompute';return;}
+if(nS===0){setP(100,'No safe set: increase the control bound');drawSS();draw3D();$('ti').textContent='';PC.surf.sync();$('go').disabled=false;$('go').textContent='Recompute';return;}
 
 drawSS();setP(87,'Computing the controlled trajectory');await slp(30);
 
@@ -6041,7 +6056,7 @@ function puStride(){var s=1;if(N>1201){s=2;while((N-1)%s||(N-1)/s>1000)s++;}retu
 const PSRC={on:()=>pView==='U'&&$('root').classList.contains('on'),data:()=>PU&&PU.key===puKey()?PU:null,
   plot:()=>{const c=$('c1'),m=48,s=c.clientWidth,host=c.parentNode;
     return{P:{l:c.offsetLeft+m,t:c.offsetTop+m},pw:s-2*m,ph:s-2*m,w:host.clientWidth,h:host.clientHeight};},
-  u0:()=>U0,xi0:()=>XI0,room:()=>[44,50]};   // at the top, room for the buttons, above the box
+  u0:()=>uLive,xi0:()=>XI0,room:()=>[44,50]};   // at the top, room for the buttons, above the box
 function puStatus(t){
   if(t!==undefined){$('ui').textContent=t;return;}
   const U=PSRC.data();
@@ -6089,10 +6104,10 @@ ${G.lines(["\\dot x=\\sigma(y-x)","\\dot y=x(r-z)-y","\\dot z=xy-bz"])}
 ${G.eq("q","P")}
 <p>${G.bounds("q","P")} Both act on the plane. Between two crossings the system evolves on its own.</p>
 <h3>What is drawn and how it was obtained</h3>
-${pView==='U'?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")}, the square ${g("[-3,3]\\times[-3,3]")} of the section. Everything is computed here, when you press <b>Recompute</b>. First the map ${g("P","P")}: from each of the ${n} × ${n} grid points the Lorenz equations are integrated until the next crossing. Then the safe set, in <b>blue</b>, with the Sculpting Algorithm: ${G.sculpt}. It contains the crossing points from which the trajectory can be kept away from ${Cp} and ${Cm} forever. The discs show the size of ${g("\\xi_0","ξ₀")} and ${g("u_0","u₀")}.</p>
+${pView==='U'?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")}, the square ${g("[-3,3]\\times[-3,3]")} of the section. Everything is computed here. First the map ${g("P","P")}: from each of the ${n} × ${n} grid points the Lorenz equations are integrated until the next crossing. Then the safe set, in <b>blue</b>, with the Sculpting Algorithm: ${G.sculpt}. It contains the crossing points from which the trajectory can be kept away from ${Cp} and ${Cm} forever. The discs show the size of ${g("\\xi_0","ξ₀")} and ${g("u_0","u₀")}.</p>
 ${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, 100 crossings long, as a thin black line. It flies freely between crossings. At each crossing it receives the disturbance and the control, which takes it to the nearest point of the safe set: the short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
 <h3>What you can change</h3>
-<p>The view, <b>Safe set</b> or <b>Safety function</b>. The grid (501, 1001 or 2001 points per axis): choosing one computes it at once, and a finer grid takes longer. ${g("\\xi_0","ξ₀")} and ${g("u_0","u₀")}, and then press <b>Recompute</b>. In the ${R.toLowerCase()} picture, drag to rotate and turn the wheel to zoom; <b>Reset view</b> returns to the start.</p>`};
+<p>The view, <b>Safe set</b> or <b>Safety function</b>. The grid (501, 1001 or 2001 points per axis): choosing one computes it at once, and a finer grid takes longer. ${g("\\xi_0","ξ₀")} and ${g("u_0","u₀")}, with their sliders or typing a value: the safe set and the trajectory are computed again with the map already known, which takes longer on the finer grids. In the ${R.toLowerCase()} picture, drag to rotate and turn the wheel to zoom; <b>Reset view</b> returns to the start.</p>`};
 }
 function puGuide(){
   const g=PC.gt,G=PC.guideText,s=puStride(),NU=(N-1)/s+1,U=PSRC.data();
@@ -6104,10 +6119,20 @@ ${G.recur("q").replace(/f\(/g,"P(")}
 function _refresh(){setupC();if(sBmp)drawSS();if(fTraj)draw3D();if(pView==='U'){puShow();PC.surf.resize();}}
 PC.register("poincare",{
   guide:guideP,
-  init(){setupC();setupOrbit();$('go').onclick=run;run();
-    // a new grid is computed at once; chosen during a computation, it is computed when that one ends
-    let pend=false;const runQ=async()=>{if($('go').disabled){pend=true;return;}await run();if(pend){pend=false;runQ();}};
-    $('gs').addEventListener('change',runQ);
+  init(){setupC();setupOrbit();
+    // a run asked during a computation is made when that one ends
+    let pend=0;const runQ=async full=>{if($('go').disabled){pend=Math.max(pend,full?2:1);return;}await run(full);if(pend){const f=pend===2;pend=0;runQ(f);}};
+    $('go').onclick=()=>runQ(true);runQ(true);
+    $('gs').addEventListener('change',()=>runQ(true));     // a new grid is computed at once
+    // The two bounds, with a slider or typing the value: the safe set and the trajectory are computed again a moment
+    // after the last change. In the view of the safety function the plane of u0 follows the slider at once.
+    const B=[['xi','xis'],['u0','u0s']],place=()=>B.forEach(b=>{$(b[1]).value=PC.logPos(parseFloat($(b[0]).value)||0,1,2);});
+    const live=()=>{const v=parseFloat($('u0').value);if(v>0){uLive=v;PC.surf.sync();}};
+    let bT=0;const later=()=>{clearTimeout(bT);bT=setTimeout(()=>runQ(false),350);};
+    B.forEach(b=>{
+      $(b[1]).addEventListener('input',e=>{$(b[0]).value=PC.logVal(+e.target.value,1,2);live();later();});
+      $(b[0]).addEventListener('change',()=>{place();live();clearTimeout(bT);runQ(false);});});
+    place();
     // choosing another map returns to the view of the 2D maps
     $('map').addEventListener('change',e=>{const v=e.target.value;e.target.value='lorenz_p';if(v==='lorenz_p')return;
       if(v==='mccann_p'){PC.go('mccann');return;}
@@ -6119,32 +6144,45 @@ PC.register("poincare",{
 <script>
 // ===========================================================================
 //  2D: the McCann-Yodzis model on the Poincaré section R = 0.5, laid out as the Lorenz system on its section: on the
-//  left the safe set of the control bound of the slider or, in the other view, the safety function as a surface, alone
-//  or cut at that bound; on the right the trajectories in phase space. The safety function, its safe sets (one for each
-//  bound of the slider) and the chaotic saddle are precomputed (folder mccann/); the trajectories are integrated here.
+//  left the safe set of the bounds of the two sliders or, in the other view, the safety function as a surface, alone
+//  or cut at the control bound; on the right the trajectories in phase space. For each disturbance bound of its slider,
+//  the safety function and its safe sets (one for each control bound of the other slider) are precomputed, as is the
+//  chaotic saddle (folder mccann/); the trajectories are integrated here.
 // ===========================================================================
 (function(){
 const $=id=>document.getElementById("m3-"+id);
 const K=.99,XC=.4,YC=2.009,XP=.08,SM=.07,YP=2.876,R0=.16129,C0=.5;       // parameters of the model
-const RS=.5,DT=.04,XI0=.004;                                             // section, integration step, disturbance bound
+const RS=.5,DT=.04;                                                      // section, integration step
+const XIS=[.002,.003,.004,.005,.006,.007,.008,.009],XI_FIRST=2;          // disturbance bounds with stored data, and the one shown first
 const QC0=.10,QC1=.60,QP0=.48,QP1=1.10,HG=1.25e-4;                       // region Q of the section and spacing of its grid
-const UMIN=0.0026100766272276377;                                         // the lowest control bound with a safe set: the first of the slider
 const NCROSS=100,KEEP=5;                                                 // crossings of a trajectory; one point drawn every KEEP steps
 // The surface: Q is drawn with C from 0 to 1 and P from 0 to YM, on the same scale. The height is not U itself but
-// log[1 + (U - min U)/1e-4], which opens up the lowest values, where the safe sets are. The surface is drawn up to
-// U = UTOP, at height ZS, a little above its highest value inside the outer wall (0.0154, the crest of the spiral),
-// so that it is seen that nothing inside is cut: higher up there is only the outer wall, which would hide the safe sets.
-// The box goes down to U = 0, at height FL: the empty space below min U is where no safe set exists. Between 0 and
-// min U the scale changes, and the axis is broken there.
-const YM=(QP1-QP0)/(QC1-QC0),ZS=1.14,UTOP=.018,FL=-.24;   // FL: height of U = 0, the floor of the box
-const zOf=u=>ZS*Math.log1p(Math.max(0,u-UMIN)/1e-4)/Math.log1p((UTOP-UMIN)/1e-4);
-const TICKS=[[UMIN,'2.61'],[.003,'3'],[.004,'4'],[.008,'8'],[UTOP,'18']],Z8=zOf(.008);
+// log[1 + (U - umin)/eps], with eps = xi0/40, which opens up the lowest values, where the safe sets are; umin is the
+// lowest control bound with a safe set, the first of the slider. The surface is drawn up to U = utop, at height ZS, a
+// little above its highest value inside the outer wall, so that it is seen that nothing inside is cut: higher up
+// there is only the outer wall, which would hide the safe sets. The box goes down to U = 0, at height FL: the empty
+// space below umin is where no safe set exists. Between 0 and umin the scale changes, and the axis is broken there.
+const YM=(QP1-QP0)/(QC1-QC0),ZS=1.14,FL=-.24;   // FL: height of U = 0, the floor of the box
+const psig=(v,n)=>+v.toPrecision(n);
+// The scale for one disturbance bound: z, the height of a value of U; zg, the height of U = 2 xi0, up to which the
+// surface is glass at least; and the values marked on the vertical axis, written in units of 0.001: umin, 0.75 xi0,
+// xi0, 2 xi0 and utop, without those that would fall too close to the one below or to the top
+function scale(xi,umin,utop){
+  const eps=xi/40,den=Math.log1p((utop-umin)/eps),z=u=>ZS*Math.log1p(Math.max(0,u-umin)/eps)/den,t=[umin];
+  for(const v of[.75*xi,xi,2*xi])if(z(v)-z(t[t.length-1])>.09&&ZS-z(v)>.09)t.push(v);
+  t.push(utop);
+  return{xi,umin,utop,z,zg:Math.min(z(2*xi),.8*ZS),ticks:t.map(v=>[v,String(psig(v*1e3,3))])};
+}
+let XI0=XIS[XI_FIRST],G=scale(.004,0.0026100766272276377,.018);   // the disturbance bound of the data on screen, and its scale
+const zOf=u=>G.z(u);
 const BLUE='#1956a6';
 
-// level: place of the control bound in the ladder of the slider (SS.lev)
+// level: place of the control bound in the ladder of its slider (SS.lev). xiK: place of the disturbance bound of its
+// slider in XIS; dataK: that of the safe sets on screen (SS); loadK and loadUK: those of the data being fetched (-1: none)
 let SS=null,UD=null,COV=null,SAD=null,level=0,view='S',cuts=true,traj=null,ctrl=null,unc=null,maxU=0,seed0=42,seed=42,useed=7,q0=-1;
-let showSad=false,three=0,loading=null,loadingU=null,loadingS=null,fail='',failU='';   // three: 0 not loaded, 1 loading, 2 ready, 3 no WebGL
-const psig=(v,n)=>+v.toPrecision(n),u0=()=>SS?SS.lev[level]:UMIN,fu=v=>v.toPrecision(3);   // fu: a bound as it is written, with three figures
+let xiK=XI_FIRST,dataK=-1,loadK=-1,loadUK=-1;
+let showSad=false,three=0,loadingS=null,fail='',failU='';   // three: 0 not loaded, 1 loading, 2 ready, 3 no WebGL
+const u0=()=>SS?SS.lev[level]:G.umin,fu=v=>v.toPrecision(3);   // fu: a bound as it is written, with three figures
 
 // ------------------------------ data ------------------------------
 function gunzip(buf){
@@ -6154,20 +6192,23 @@ function gunzip(buf){
   return new Response(ds.readable).arrayBuffer();
 }
 function fetchBin(url){return fetch(url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();}).then(gunzip);}
-// Safe sets: the ladder of control bounds of the slider (lev), the share of Q that the safe set of each one takes and,
-// for each grid point, the place in the ladder of the lowest bound whose safe set contains it (K: none)
+// Safe sets for one disturbance bound xi: the ladder of control bounds of the slider (lev), the share of Q that the
+// safe set of each one takes, the value up to which the surface is drawn (utop) and, for each grid point, the place
+// in the ladder of the lowest bound whose safe set contains it (K: none)
 function decodeSafe(buf){
-  const dv=new DataView(buf),NC=dv.getUint32(4,true),NP=dv.getUint32(8,true),K=dv.getUint32(12,true),off=(16+16*K+7)&~7;
-  if(dv.getUint32(0,true)!==0x3253594d||buf.byteLength!==off+NC*NP)throw new Error('bad data');        // 'MYS2'
-  return{NC,NP,K,lev:new Float64Array(buf,16,K),share:new Float64Array(buf,16+8*K,K),band:new Uint8Array(buf,off,NC*NP)};
+  const dv=new DataView(buf),NC=dv.getUint32(4,true),NP=dv.getUint32(8,true),K=dv.getUint32(12,true),off=(32+16*K+7)&~7;
+  if(dv.getUint32(0,true)!==0x3353594d||buf.byteLength!==off+NC*NP)throw new Error('bad data');        // 'MYS3'
+  return{NC,NP,K,xi:dv.getFloat64(16,true),utop:dv.getFloat64(24,true),lev:new Float64Array(buf,32,K),share:new Float64Array(buf,32+8*K,K),band:new Uint8Array(buf,off,NC*NP)};
 }
-// Safety function: its levels and, for each point of a grid over Q, the index of its level (65535: no value).
-// Kept as heights of the surface.
+// Safety function for the surface: its levels and, for each point of a grid over Q (one of every five grid points),
+// the index of its level (65535: no value). heights turns them into heights of the surface, on the scale on screen.
 function decodeU(buf){
   const dv=new DataView(buf),NX=dv.getUint32(4,true),NY=dv.getUint32(8,true),nl=dv.getUint32(12,true);
-  const lev=new Float32Array(buf,16,nl),code=new Uint16Array(buf,16+4*nl,NX*NY),z=new Float32Array(NX*NY);
-  for(let q=0;q<NX*NY;q++){const k=code[q];z[q]=k===65535?NaN:zOf(lev[k]);}
-  return{NX,NY,z};
+  return{NX,NY,lev:new Float32Array(buf,16,nl),code:new Uint16Array(buf,16+4*nl,NX*NY),z:null};
+}
+function heights(){
+  const n=UD.NX*UD.NY,z=UD.z=new Float32Array(n),lev=UD.lev,code=UD.code;
+  for(let q=0;q<n;q++){const k=code[q];z[q]=k===65535?NaN:zOf(lev[k]);}
 }
 // Chaotic saddle: points of the section, each coordinate as a fraction of the side of Q in 16 bits
 function decodeSaddle(buf){
@@ -6385,7 +6426,7 @@ function plot0(){
 // The safe set in the window, one value for each pixel of the screen. A safe set is blue or nothing: a pixel takes the
 // grid point under its centre and, when it holds many grid points, it is as opaque as the part of them that is safe.
 function raster(pl){
-  const key=[level,pl.Wd,pl.Hd,pl.c0,pl.p1,pl.s].join();if(R2.key===key)return R2.cv;
+  const key=[dataK,level,pl.Wd,pl.Hd,pl.c0,pl.p1,pl.s].join();if(R2.key===key)return R2.cv;
   cover();
   const cv=R2.cv||(R2.cv=document.createElement('canvas')),Wd=pl.Wd,Hd=pl.Hd;if(cv.width!==Wd||cv.height!==Hd){cv.width=Wd;cv.height=Hd;}
   const g=cv.getContext('2d'),img=g.createImageData(Wd,Hd),px=new Uint32Array(img.data.buffer);
@@ -6482,7 +6523,7 @@ function reset0(){W2.c=(QC0+QC1)/2;W2.p=(QP0+QP1)/2;W2.k=1;draw0();}
 
 // ------------------------------ the safety function as a surface ------------------------------
 // Colours and light of the figure. With the safe set shown, the surface is glass from the floor up to the cut, and at
-// least up to U = 0.008 (top), so that a low cut is seen inside it; it is a little more solid just above the cut, turns
+// least up to U = 2 xi0 (top), so that a low cut is seen inside it; it is a little more solid just above the cut, turns
 // solid above top, and is fainter in front of the safe set (veil < 1).
 const SURF_VS=`varying vec3 vN;varying vec3 vE;varying float vZ;
 void main(){vN=normal;vE=normalMatrix*normal;vZ=position.z;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -6497,7 +6538,7 @@ vec3 pal(float h){
   float l=dot(c,vec3(.299,.587,.114));return c*pow(l,.72)/l;}                 // dark tones lightened, as in the figure
 float rim(float d){return d<0.?0.:exp(-d/.03);}
 void main(){
-  if(vZ>${ZS.toFixed(2)})discard;                       // above UTOP the surface is not drawn
+  if(vZ>${ZS.toFixed(2)})discard;                       // above utop the surface is not drawn
   bool low=glass>.5&&vZ<top;
   if(band<1.5){if(!low)discard;}else if(low)discard;
   vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;
@@ -6516,15 +6557,19 @@ const LAM_VS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*m
 // a safe set is blue or nothing: the part of each pixel that it covers decides how many of its samples are painted
 const LAM_FS=`uniform sampler2D map;uniform float soft;varying vec2 vUv;
 void main(){float a=texture2D(map,vUv).r;if(a<mix(.5,.03,soft))discard;gl_FragColor=vec4(.098,.337,.651,a);}`;
-let gSurf=null,gLam=null,gDotS=null,surfU=null,mCut=null,mEdge=null;
-const uCut={value:0},uTop={value:Z8};       // heights of the cut and of the top of the glass
+let gSurf=null,gLam=null,gDotS=null,gTick=null,surfU=null,mCut=null,mEdge=null;
+const uCut={value:0},uTop={value:0};        // heights of the cut and of the top of the glass (markLevel)
 function buildFrame(){
   const v=VS,pts=rect(0,1,0,YM,FL);
   for(const p of[[0,0],[1,0],[1,YM],[0,YM]])pts.push(p[0],p[1],FL,p[0],p[1],ZS);
   v.scene.add(lines(pts,0x97a4ac,1));
-  let lev=[];TICKS.forEach(t=>{lev=lev.concat(rect(0,1,0,YM,zOf(t[0])));});
-  v.scene.add(lines(lev,0xd3dae2,1));
-  gSurf=new THREE.Group();gLam=new THREE.Group();gDotS=new THREE.Group();v.scene.add(gSurf);v.scene.add(gLam);v.scene.add(gDotS);
+  gTick=new THREE.Group();gSurf=new THREE.Group();gLam=new THREE.Group();gDotS=new THREE.Group();
+  v.scene.add(gTick);v.scene.add(gSurf);v.scene.add(gLam);v.scene.add(gDotS);
+}
+// a rectangle around the box at each value marked on the vertical axis
+function buildTicks(){
+  clear(gTick);let lev=[];G.ticks.forEach(t=>{lev=lev.concat(rect(0,1,0,YM,zOf(t[0])));});
+  gTick.add(lines(lev,0xd3dae2,1));
 }
 function buildSurface(){
   const NX=UD.NX,NY=UD.NY,st=PC.isMobile()?2:1,nx=Math.floor((NX-1)/st)+1,ny=Math.floor((NY-1)/st)+1,z=UD.z,dx=st/(NX-1),dy=YM*st/(NY-1);
@@ -6541,9 +6586,9 @@ function buildSurface(){
     pos[p]=I*dx;pos[p+1]=J*dy;pos[p+2]=h===h?h:0;
     const sx=h===h?slope(S(I-1,J),hs,S(I+1,J),dx):0,sy=h===h?slope(S(I,J-1),hs,S(I,J+1),dy):0,n=1/Math.hypot(sx,sy,1);
     nor[p]=-sx*n;nor[p+1]=-sy*n;nor[p+2]=n;}
-  // The outer wall: the points where U is above 0.008 and that are joined to the edge of Q through such points.
+  // The outer wall: the points where U is above 2 xi0 and that are joined to the edge of Q through such points.
   // Everything else lies inside it.
-  const N=NX*NY,out=new Uint8Array(N),st2=new Int32Array(N),top=Z8;let ns=0;
+  const N=NX*NY,out=new Uint8Array(N),st2=new Int32Array(N),top=G.zg;let ns=0;
   const high=q=>!(z[q]<=top);                                                              // NaN (no value) counts as high
   for(let q=0;q<N;q++){const i=q%NX,j=(q-i)/NX;if((i===0||j===0||i===NX-1||j===NY-1)&&high(q)){out[q]=1;st2[ns++]=q;}}
   while(ns){const q=st2[--ns],i=q%NX;
@@ -6585,7 +6630,7 @@ function buildCut(){
   gLam.visible=cuts;markLevel();
 }
 function markLevel(){
-  const z=zOf(u0());uCut.value=z;uTop.value=Math.max(z,Z8);
+  const z=zOf(u0());uCut.value=z;uTop.value=Math.max(z,G.zg);
   if(mCut){mCut.position.z=z+.003;mEdge.position.z=z+.0015;}
 }
 function setCuts(on){
@@ -6599,7 +6644,7 @@ function setCuts(on){
 function buildDotsS(){
   if(!gDotS)return;clear(gDotS);gDotS.visible=cuts;if(!SS)return;
   const v=VS,W=QC1-QC0,zc=zOf(u0()),NX=UD?UD.NX:0;
-  const put=(pos,k,c,p)=>{let z=zc;if(UD){const h=UD.z[Math.round((p-QP0)/(5*HG))*NX+Math.round((c-QC0)/(5*HG))];if(h>z&&h<=ZS)z=h;}       // above UTOP the surface is not drawn: the plane is seen
+  const put=(pos,k,c,p)=>{let z=zc;if(UD&&UD.z){const h=UD.z[Math.round((p-QP0)/(5*HG))*NX+Math.round((c-QC0)/(5*HG))];if(h>z&&h<=ZS)z=h;}       // above utop the surface is not drawn: the plane is seen
     pos[3*k]=(c-QC0)/W;pos[3*k+1]=(p-QP0)/W;pos[3*k+2]=z+.006;};
   if(unc){const n=unc.pts.length/2,pos=new Float32Array(3*n),seg=[];
     for(let i=0;i<n;i++){put(pos,i,unc.pts[2*i],unc.pts[2*i+1]);if(i)seg.push(pos[3*i-3],pos[3*i-2],pos[3*i-1],pos[3*i],pos[3*i+1],pos[3*i+2]);}
@@ -6623,7 +6668,7 @@ function labelsS(cx,v){
   let e=null;for(const q of[[0,0],[1,0],[1,YM],[0,YM]]){const x=v.X(q[0],q[1]);if(!e||x<e[0])e=[x,q[0],q[1]];}
   const b=P(e[1],e[2],FL),tp=P(e[1],e[2],ZS);
   cx.font=fs+'px '+PC.MF;
-  const taken=TICKS.concat([[0,'0']]).map(t=>{const p=P(e[1],e[2],t[0]?zOf(t[0]):FL);return[p[0]-34-cx.measureText(t[1]).width,p[1]-fs*.7,p[0]+2,p[1]+fs*.7];});
+  const taken=G.ticks.concat([[0,'0']]).map(t=>{const p=P(e[1],e[2],t[0]?zOf(t[0]):FL);return[p[0]-34-cx.measureText(t[1]).width,p[1]-fs*.7,p[0]+2,p[1]+fs*.7];});
   const hit=(b,from,to)=>taken.some((r,i)=>(i<from||i>=to)&&b[2]>r[0]&&b[0]<r[2]&&b[3]>r[1]&&b[1]<r[3]);
   const free=(x,y,hw)=>{const b=[x-hw,y-fs*.6,x+hw,y+fs*.6];if(hit(b,0,0))return false;taken.push(b);return true;};
   const yc=v.ca>0?0:YM,xp=v.sa<0?1:0;
@@ -6657,7 +6702,7 @@ function labelsS(cx,v){
   // numbers of the axis that it would touch
   const pc=cuts&&SS?P(e[1],e[2],zOf(u0())):null;
   cx.textAlign='right';cx.font=fs+'px '+PC.MF;
-  TICKS.forEach(t=>{const p=P(e[1],e[2],zOf(t[0]));
+  G.ticks.forEach(t=>{const p=P(e[1],e[2],zOf(t[0]));
     cx.strokeStyle=ink;cx.lineWidth=1.2;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(p[0]-7,p[1]);cx.stroke();
     if(pc&&Math.abs(p[1]-pc[1])<fs*.95)return;
     cx.strokeStyle=halo;cx.lineWidth=4;cx.fillStyle=ink;text(t[1],p[0]-11,p[1]);});
@@ -6743,7 +6788,7 @@ function labelsT(cx,v){
 
 // ------------------------------ state of the view ------------------------------
 function texts(){
-  $('si').textContent=SS&&view==='S'?SS.share[level].toFixed(1)+' % of Q':'';
+  $('si').textContent=loadK>=0&&SS?'loading ξ₀ = '+XIS[loadK]:SS&&view==='S'?SS.share[level].toFixed(1)+' % of Q':'';
   $('ti').textContent=traj?'largest control '+psig(maxU,3):'';
 }
 function redraw(){buildTraj();buildDotsS();texts();draw0();VS.draw();VT.draw();}
@@ -6756,7 +6801,7 @@ function clearOrbits(){traj=ctrl=unc=null;q0=-1;maxU=0;setSad(false);redraw();}
 // A new control bound: its safe set in every picture, and the trajectories on screen computed again with it. While the
 // slider moves, the pictures are made once per frame, for its last place.
 let lvRaf=0;
-function label(){$('u0v').textContent=fu(u0())+(level===0?' (min)':'');}
+function label(){$('u0v').textContent=fu(u0());}
 function setLevel(k){
   level=Math.max(0,Math.min(SS?SS.K-1:0,k));label();
   if(!lvRaf)lvRaf=requestAnimationFrame(()=>{lvRaf=0;
@@ -6772,16 +6817,15 @@ function setSad(on){
 // what each picture says while it has nothing to show
 function notes(){
   const gl3=three===3?'This browser cannot draw 3D graphics (WebGL is not available).':'';
-  const a=view==='U'?gl3||failU||(three<2||!UD?'Loading the safety function':''):fail||(!COV?'Loading the safe sets':'');
+  const a=view==='U'?gl3||failU||fail||(three<2||!UD?'Loading the safety function':''):fail||(!SS?'Loading the safe sets':'');
   const b=gl3||fail||(three<2||!SS?'Loading the safe sets':'');
   $('o1').textContent=a;$('o1').style.display=a?'':'none';$('o2').textContent=b;$('o2').style.display=b?'':'none';
 }
 // builds what can be built with what has arrived so far
 function sync(){
-  if(SS&&!COV){COV=cells();cover();$('u0').max=SS.K-1;$('u0').value=level;label();pickStart();runCtrl();}
-  if(three===2){
-    if(COV&&!mPlane){buildCut();buildPlane();buildTraj();}
-    if(UD&&!surfU)buildSurface();
+  if(three===2&&SS){
+    if(!mPlane){buildTicks();buildCut();buildPlane();buildTraj();}
+    if(UD&&!surfU){heights();buildSurface();}
     buildSad();buildDotsS();
   }
   texts();notes();draw0();VS.draw();VT.draw();
@@ -6789,22 +6833,48 @@ function sync(){
 // asks for whatever is missing: three.js, the safe sets and, in its view, the safety function. Called again when the
 // view is opened
 const LOST='could not be loaded. Check the connection and open this view again.';
+const file=(name,k)=>'mccann/'+name+'-'+String(Math.round(XIS[k]*1e5)).padStart(4,'0')+'.bin.gz';
 function start(){
   if(!three){three=1;PC.loadScript(PC.THREE_URL).then(()=>{
       if(VS.gl()&&VT.gl()){three=2;buildFrame();buildBox();}else three=3;sync();})
     .catch(()=>{three=0;failU='The 3D view '+LOST;if(!fail)fail=failU;notes();});}
   if(typeof DecompressionStream==='undefined'){fail=failU='This browser cannot read the stored data.';notes();return;}
-  if(!SS&&!loading){fail='';
-    loading=fetchBin('mccann/sets.bin.gz').then(buf=>{SS=decodeSafe(buf);loading=null;sync();PC.refreshGuide();})
-      .catch(()=>{loading=null;fail='The safe sets '+LOST;notes();});}
-  if(view==='U')loadU();
-  notes();
+  loadSets();loadU();notes();
+}
+// The safe sets of the disturbance bound of the slider. In the view of the safety function they come together with
+// its surface, so that the picture changes at once. What is on screen stays there until they arrive.
+function loadSets(){
+  if(typeof DecompressionStream==='undefined'||dataK===xiK||loadK>=0)return;
+  const k=loadK=xiK,withU=view==='U';fail='';texts();
+  Promise.all([fetchBin(file('sets',k)),withU?fetchBin(file('U',k)):null]).then(r=>{
+      loadK=-1;if(k!==xiK){loadSets();return;}                    // the slider has moved on
+      useSets(decodeSafe(r[0]),k,r[1]?decodeU(r[1]):null);})
+    .catch(()=>{loadK=-1;fail='The data of this disturbance bound '+LOST;texts();notes();});
 }
 function loadU(){
-  if(UD||loadingU||typeof DecompressionStream==='undefined')return;
-  failU='';loadingU=fetchBin('mccann/U.bin.gz').then(buf=>{UD=decodeU(buf);loadingU=null;sync();})
-    .catch(()=>{loadingU=null;failU='The safety function '+LOST;notes();});
+  if(view!=='U'||typeof DecompressionStream==='undefined'||dataK<0||UD||loadUK>=0)return;
+  const k=loadUK=dataK;failU='';
+  fetchBin(file('U',k)).then(buf=>{loadUK=-1;if(k!==dataK){loadU();return;}if(!UD){UD=decodeU(buf);sync();}})
+    .catch(()=>{loadUK=-1;failU='The safety function '+LOST;notes();});
 }
+// Safe sets of another disturbance bound (and its surface, if it comes with them): everything that was made from
+// the previous ones is made again. The control bound stays as near as the new ladder allows, and the trajectories on
+// screen are computed again; the first time, a controlled one is shown.
+function useSets(ss,k,ud){
+  const prev=SS?u0():0,c=!SS||!!traj,u=!!unc;
+  if(COV)COV.tex.forEach(t=>t.dispose());
+  for(const m of[mCut,mPlane])if(m){m.parent.remove(m);m.geometry.dispose();m.material.dispose();}
+  if(mEdge){gLam.remove(mEdge);mEdge.children.forEach(m=>{m.geometry.dispose();m.material.dispose();});}
+  mCut=mEdge=mPlane=null;if(gSurf)clear(gSurf);surfU=null;
+  SS=ss;UD=ud;dataK=k;XI0=XIS[k];G=scale(XI0,ss.lev[0],ss.utop);
+  level=0;if(prev){let best=Infinity;for(let i=0;i<ss.K;i++){const d=Math.abs(Math.log(ss.lev[i]/prev));if(d<best){best=d;level=i;}}}
+  COV=cells();cover();$('u0').max=ss.K-1;$('u0').value=level;label();markLevel();
+  traj=ctrl=unc=null;maxU=0;pickStart();if(c)runCtrl();if(u)runUnc();
+  sync();loadU();PC.refreshGuide();
+}
+// A new disturbance bound: its data is asked for a moment after the slider stops
+let xiT=0;
+function setXi(k){xiK=k;$('xiv').textContent=String(XIS[k]);clearTimeout(xiT);xiT=setTimeout(loadSets,250);}
 // the picture on the left: the safe set of the bound of the slider (S) or the safety function (U)
 function setView(v){
   view=v;$('viewSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
@@ -6823,14 +6893,17 @@ $('reset1').addEventListener('click',()=>{if(view==='U')VS.reset();else reset0()
 $('ctrlBtn').addEventListener('click',newCtrl);$('uncBtn').addEventListener('click',newUnc);
 $('sadBtn').addEventListener('click',()=>setSad(!showSad));$('clrBtn').addEventListener('click',clearOrbits);
 $('u0').addEventListener('input',e=>setLevel(+e.target.value));
+$('xi').max=XIS.length-1;$('xi').value=xiK;$('xiv').textContent=String(XIS[xiK]);
+$('xi').addEventListener('input',e=>setXi(+e.target.value));
 
 // what the guide says of the surface, in its view
 function surfGuide(){
-  const mob=PC.isMobile(),L=mob?'Top':'Left',g=PC.gt,G=PC.guideText,u=g("u_0","u₀"),xi=g("\\xi_0","ξ₀");
+  const mob=PC.isMobile(),L=mob?'Top':'Left',g=PC.gt,T=PC.guideText,u=g("u_0","u₀"),xi=g("\\xi_0","ξ₀");
+  const lo=fu(G.umin),hi=SS?fu(SS.lev[SS.K-1]):'0.0160',t0=G.ticks[0][1];
   return `<p><b>${L}, safety function view.</b> The safety function ${g("U(C,P)","U(C, P)")} on the region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}: for each crossing point, the smallest control bound that avoids the extinction of the predator forever, whatever the disturbances. It was computed beforehand on a grid of 4001 × 4961 points with the recursion</p>
-${G.recur("q")}
-<p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The numbers on the vertical axis are ${g("U","U")} in units of ${g("10^{-3}","0.001")}: 2.61 stands for ${g("U=0.00261")}. The height grows as ${g("\\log\\left[1+(U-\\min U)/10^{-4}\\right]","log[1 + (U − min U)/0.0001]")}, which opens up the lowest values, where the safe sets are. The axis starts at ${g("U=0")}: the empty space below the lowest point of the surface, ${g("\\min U\\approx 0.00261","min U ≈ 0.00261")}, holds the bounds for which there is no safe set. Between 0 and 2.61 the scale changes, and the axis is broken there. The surface is drawn up to ${g("U=0.018")}, a little above its highest value inside the outer wall, 0.0154, on the crest of the spiral, so that it is seen that nothing inside is cut: higher up there is only the outer wall, which would hide the safe sets.</p>
-<p><b>Show safe set</b> cuts the surface at the height of the ${u} of the slider. The cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of that bound, on a plane tinted in a very light grey, and the bound is marked in blue on the vertical axis. Move the slider and the cut moves with it: it starts at the lowest point of the surface, where the safe set is smallest, and it grows as it rises, until at ${g("u_0=0.016")} it fills everything inside the outer wall. The lowest bound, 0.00261, is the smallest one with safe points in both parts of the plane. So that the cut is seen inside it, the surface is drawn as glass from the floor up to the cut, and at least up to ${g("U=0.008")}: fainter on the outer wall, more solid on the walls inside it, the tubes that rise through the safe set. The points of the trajectories and of the chaotic saddle are drawn there too, on the cut where they belong to the safe set and on the surface where they do not. <b>Only U</b> shows the surface alone.</p>
+${T.recur("q")}
+<p>starting from ${g("U_0=0","U₀ = 0")} until it stops changing. The numbers on the vertical axis are ${g("U","U")} in units of ${g("10^{-3}","0.001")}: ${t0} stands for ${g("U="+lo)}. The height grows as ${g("\\log\\left[1+40\\,(U-\\min U)/\\xi_0\\right]","log[1 + 40 (U − min U)/ξ₀]")}, which opens up the lowest values, where the safe sets are. The axis starts at ${g("U=0")}: the empty space below the lowest point of the surface, ${g("\\min U\\approx "+lo,"min U ≈ "+lo)}, holds the bounds for which there is no safe set. Between 0 and ${t0} the scale changes, and the axis is broken there. The surface is drawn up to ${g("U="+G.utop)}, a little above its highest value inside the outer wall, so that it is seen that nothing inside is cut: higher up there is only the outer wall, which would hide the safe sets.</p>
+<p><b>Show safe set</b> cuts the surface at the height of the ${u} of the slider. The cut, in <b>blue</b>, is the safe set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of that bound, on a plane tinted in a very light grey, and the bound is marked in blue on the vertical axis. Move the slider and the cut moves with it: it starts at the lowest point of the surface, where the safe set is smallest, and it grows as it rises, until at ${g("u_0="+hi)} it fills everything inside the outer wall. The lowest bound, ${lo}, is the smallest one with safe points in both parts of the plane. So that the cut is seen inside it, the surface is drawn as glass from the floor up to the cut, and at least up to ${g("U=2\\,\\xi_0","U = 2 ξ₀")}: fainter on the outer wall, more solid on the walls inside it, the tubes that rise through the safe set. The points of the trajectories and of the chaotic saddle are drawn there too, on the cut where they belong to the safe set and on the surface where they do not. <b>Only U</b> shows the surface alone. With another ${xi} the surface is another one, with its own scale.</p>
 `;
 }
 function guideM(){
@@ -6843,15 +6916,15 @@ ${G.lines(["\\dot R=R\\left(1-\\dfrac{R}{K}\\right)-x_c\\,y_c\\,\\dfrac{C\\,R}{R
 <h3>The control problem</h3>
 <p>The trajectory is corrected only on the plane ${g("R=0.5")}. It crosses that plane twice in every turn, once towards larger ${g("R","R")} and once towards smaller ${g("R","R")}, in two different parts of the plane. It is corrected once per turn: each time it comes back to the plane and crosses it in the sense in which it left. The map ${g("f","f")} that takes one of those crossing points ${g("q=(C,P)","q = (C, P)")} to the next is a map of the plane, so the problem becomes two-dimensional:</p>
 ${G.eq("q","f")}
-<p>${G.bounds("q","f")} Both act on the plane. Between two crossings the system evolves on its own. Here ${g("\\xi_0=0.004","ξ₀ = 0.004")} is fixed and ${u} moves with the slider, in ${SS?SS.K:53} steps, from 0.00261, the lowest bound with a safe set, to 0.016: for this system the safety function takes too long to compute in a browser, so it was computed beforehand, and with it the safe set of each of those bounds.</p>
+<p>${G.bounds("q","f")} Both act on the plane. Between two crossings the system evolves on its own. Both bounds move with sliders. ${xi} takes ${XIS.length} values, from ${XIS[0]} to ${XIS[XIS.length-1]}. For each of them ${u} goes, in steps of about 3.5 %, from the lowest bound with a safe set to the bound at which everything inside the outer wall is safe${SS?': from '+fu(SS.lev[0])+' to '+fu(SS.lev[SS.K-1])+' for '+g("\\xi_0="+XI0,"ξ₀ = "+XI0):''}. For this system the safety function takes too long to compute in a browser, so it was computed beforehand for each ${xi}, and with it the safe set of each ${u}.</p>
 <h3>What is drawn and how it was obtained</h3>
-${sU?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}, with the safe set of the ${u} of the slider in <b>blue</b>: the crossing points from which the predator can be kept alive forever with corrections never larger than ${u}, whatever the disturbances. It is the set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of the safety function, which was computed beforehand on a grid of 4001 × 4961 points. It has two parts, one for each sense of crossing (see below), and it grows with ${u}. Above the picture, the share of ${g("Q","Q")} that it takes. The discs show the size of ${xi} and ${u}.</p>
+${sU?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")} of the plane, the rectangle ${g("[0.10,0.60]\\times[0.48,1.10]")}, with the safe set of the ${xi} and ${u} of the sliders in <b>blue</b>: the crossing points from which the predator can be kept alive forever with corrections never larger than ${u}, whatever the disturbances. It is the set ${g("\\{U\\le u_0\\}","{U ≤ u₀}")} of the safety function, which was computed beforehand on a grid of 4001 × 4961 points. It has two parts, one for each sense of crossing (see below), and it grows with ${u}. Above the picture, the share of ${g("Q","Q")} that it takes. The discs show the size of ${xi} and ${u}.</p>
 ${sU?SURF:''}<p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>. It starts at a point of the safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}, and a random choice shows how widely the controlled trajectories can spread. The <b>red points</b>, in both pictures, are where it leaves the plane after each correction, always inside the blue set, and zooming in shows the corrections as short red segments. It is integrated here, in your browser. Above the picture, the largest control used.</p>
 <p><b>Why the red points are on one side only.</b> The trajectory crosses the plane twice in every turn, but only one of the two crossings is a return of the map ${g("f","f")}: the one made in the sense in which the trajectory started. There it receives the disturbance and the control, and that is where the red points are. The other crossing of each turn is made in the opposite sense, in the other part of the plane: nothing is done there, so no red points appear on that side. For the same reason the safe set has two parts, one for each sense, on either side of the line ${g("C\\approx 0.407","C ≈ 0.407")} where the trajectories are tangent to the plane. A trajectory that starts in the other part is corrected there. With a large ${u} the two parts touch along that line, and a correction can take the trajectory from one part to the other.</p>
 <h3>Orbits</h3>
 <p><b>Controlled</b> starts a new controlled trajectory at a random point of the safe set. <b>Uncontrolled</b> draws, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind, but no control: sooner or later the predator dies out and the trajectory leaves through the floor of the box. On the section, its crossing points are joined by arrows. Each press draws another one from the same point. <b>Chaotic saddle</b> shows, in <b>green</b>, the points of ${g("Q","Q")} whose trajectory never leaves ${g("Q","Q")} with no disturbance and no control: the set that an uncontrolled trajectory follows for a while before it escapes. It is a thin set of points along an arc in each part of the plane, computed beforehand with the PIM-triple method${SAD?' ('+(SAD.length/2).toLocaleString('en-US')+' points)':''}. <b>Clear</b> removes the trajectories and the saddle.</p>
 <h3>What you can change</h3>
-<p>The view, <b>Safe set</b> or <b>Safety function</b>. The control bound ${u}, with the slider: the safe set changes in every picture and the trajectories on screen are computed again with it. In every picture, use the wheel or two fingers to zoom at the pointer; <b>Reset view</b> returns to the start. On the safe set, drag to move the picture. In the 3D pictures, drag to turn, and drag with two fingers, or with Shift pressed, to move.</p>`};
+<p>The view, <b>Safe set</b> or <b>Safety function</b>. The bounds ${xi} and ${u}, with their sliders. A new ${u} changes the safe set in every picture at once. A new ${xi} loads the data computed for it, which takes a moment, and ${u} stays as near to its value as the new safe sets allow. In both cases the trajectories on screen are computed again. In every picture, use the wheel or two fingers to zoom at the pointer; <b>Reset view</b> returns to the start. On the safe set, drag to move the picture. In the 3D pictures, drag to turn, and drag with two fingers, or with Shift pressed, to move.</p>`};
 }
 
 function _refresh(){size0();VS.size();VT.size();draw0Now();VS.now();VT.now();}
