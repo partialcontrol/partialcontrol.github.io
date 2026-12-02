@@ -6334,7 +6334,7 @@ const K=.99,XC=.4,YC=2.009,XP=.08,SM=.07,YP=2.876,R0=.16129,C0=.5;       // para
 const RS=.5,DT=.04;                                                      // section, integration step
 const XIS=[.002,.003,.004,.005,.006,.007,.008,.009],XI_FIRST=2;          // disturbance bounds with stored data, and the one shown first
 const QC0=.10,QC1=.60,QP0=.48,QP1=1.10,HG=1.25e-4;                       // region Q of the section and spacing of its grid
-const NCROSS=100,KEEP=5;                                                 // crossings of a trajectory; one point drawn every KEEP steps
+const NCROSS=200,KEEP=5;                                                 // crossings of a trajectory; one point drawn every KEEP steps
 // The surface: Q is drawn with C from 0 to 1 and P from 0 to YM, on the same scale. The height is not U itself but
 // log[1 + (U - umin)/eps], with eps = xi0/40, which opens up the lowest values, where the safe sets are; umin is the
 // lowest control bound with a safe set, the first of the slider. The surface is drawn up to U = utop, at height ZS, a
