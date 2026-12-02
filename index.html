@@ -5774,7 +5774,11 @@ function View(c,o){
     try{v.R=new THREE.WebGLRenderer({antialias:true});}catch(e){v.R=null;return false;}
     v.R.setClearColor(0xfdfdfe,1);v.R.domElement.style.position='absolute';v.R.domElement.className=c.className;host.insertBefore(v.R.domElement,c);
     v.scene=new THREE.Scene();v.cam=new THREE.OrthographicCamera(-1,1,1,-1,D/10,1.9*D);v.cam.matrixAutoUpdate=false;
-    v.res.value=new THREE.Vector2(1,1);v.size();return true;
+    v.res.value=new THREE.Vector2(1,1);v.size();
+    // a thread and a dot far out of sight keep their programs in use: without them, each time the trajectories are
+    // drawn again their materials would all be gone for a moment and the programs would be compiled again
+    v.scene.add(PC.threadMesh([1e7,1e7,1e7,1e7+1,1e7,1e7],PC.CTRL,v.res,v.px));v.scene.add(dots(new Float32Array([1e7,1e7,1e7]),RED,v.dot,0));
+    return true;
   };
   v.draw=()=>{if(!v.raf)v.raf=requestAnimationFrame(()=>{v.raf=0;v.now();});};
   v.now=()=>{
@@ -5903,6 +5907,10 @@ c.getContext('2d').setTransform(dpr,0,0,dpr,0,0);}
 // point (row by row, y first), the place in the ladder of the lowest bound whose safe set contains it (band; K: none).
 // They were obtained with the Sculpting Algorithm from the map P, the first return of each grid point to the section.
 const XIS=[.01,.015,.02,.025,.03,.035,.04,.045,.05],XI_FIRST=4;
+// Q is the square [-QL,QL] x [-QL,QL] of the section. It stops just short of the points (2.957, 0.722) and (-2.957, -0.722)
+// where the unstable periodic orbits around C+ and C- cross it: beyond them a trajectory spirals into C+ or C-, and with
+// those points inside Q a control larger than the disturbance could hold the trajectory beside them for ever.
+const QL=2.9;
 // level: place of the control bound in the ladder; xiK: place of the disturbance bound of its slider in XIS; dataK: that
 // of the safe sets on screen (SS); loadK: that of the ones being fetched (-1: none)
 var SS=null,level=0,xiK=XI_FIRST,dataK=-1,loadK=-1,fail='';
@@ -5925,7 +5933,7 @@ function loadSets(){
   if(typeof DecompressionStream==='undefined'){fail='This browser cannot read the stored data.';notes();return;}
   if(dataK===xiK||loadK>=0)return;
   const k=loadK=xiK;fail='';texts();
-  fetchBin('lorenz/safe-'+String(Math.round(XIS[k]*1e4)).padStart(4,'0')+'.bin.gz').then(buf=>{
+  fetchBin('lorenz/q29-'+String(Math.round(XIS[k]*1e4)).padStart(4,'0')+'.bin.gz').then(buf=>{
       loadK=-1;if(k!==xiK){loadSets();return;}                    // the slider has moved on
       useSets(decodeSets(buf),k);})
     .catch(()=>{loadK=-1;fail='The safe sets could not be loaded. Check the connection and open this view again.';texts();notes();});
@@ -5939,15 +5947,15 @@ function thin(src,n,d){
 // Safe sets of another disturbance bound: the control bound stays as near as the new ladder allows (at first, to 0.0233)
 function useSets(ss,k){
   const prev=SS?U0:.0233;
-  SS=ss;dataK=k;XI0=XIS[k];N=ss.N;dxG=6/(N-1);
-  if(!xV||xV.length!==N){xV=new Float64Array(N);yV=new Float64Array(N);for(var i=0;i<N;i++){xV[i]=-3+i*dxG;yV[i]=-3+i*dxG;}}
+  SS=ss;dataK=k;XI0=XIS[k];N=ss.N;dxG=2*QL/(N-1);
+  if(!xV||xV.length!==N){xV=new Float64Array(N);yV=new Float64Array(N);for(var i=0;i<N;i++){xV[i]=-QL+i*dxG;yV[i]=-QL+i*dxG;}}
   let best=Infinity;level=0;for(let i=0;i<ss.KS;i++){const d=Math.abs(Math.log(ss.lev[i]/prev));if(d<best){best=d;level=i;}}
   // for the pictures, the safe sets on M x M points, M = 2001: one of every two or three of the grid (lo)
   const d=Math.max(1,Math.round((N-1)/2000)),M=(N-1)/d+1;
   ss.M=M;ss.lo=d>1?thin(ss.band,N,d):ss.band;
   // the safety function at those points, for the surface: the lowest bound of the ladder whose safe set contains each one
   const U=new Float32Array(M*M),lo=ss.lo,lev=ss.lev;for(let q=0;q<M*M;q++)U[q]=lo[q]<ss.K?lev[lo[q]]:NaN;
-  PU={N:M,dx:6/(M-1),dy:6/(M-1),xi:-3,yi:-3,rxi:XI0*(M-1)/6,U,done:true,umin:lev[0],exact:true};
+  PU={N:M,dx:2*QL/(M-1),dy:2*QL/(M-1),xi:-QL,yi:-QL,rxi:XI0*(M-1)/(2*QL),U,done:true,umin:lev[0],exact:true};
   $('u0').max=ss.KS-1;$('u0').value=level;
   apply();puStatus();PC.refreshGuide();
 }
@@ -5964,7 +5972,7 @@ function trajs(){
   if(showC)computeTraj(100);if(showU)computeUnc(100);
   texts();notes();drawSS();space();PC.surf.sync();
 }
-function safeAt(x,y){const j=Math.round((x+3)/dxG),i=Math.round((y+3)/dxG);return i>=0&&i<N&&j>=0&&j<N&&SS.band[i*N+j]<=level;}
+function safeAt(x,y){const j=Math.round((x+QL)/dxG),i=Math.round((y+QL)/dxG);return i>=0&&i<N&&j>=0&&j<N&&SS.band[i*N+j]<=level;}
 function nearestSafe(x,y){
   const band=SS.band;let bD=1e30,b=null;
   for(let i=0;i<N;i++){const dy=yV[i]-y,row=i*N;if(dy*dy>=bD)continue;
@@ -5986,8 +5994,8 @@ function clearOrbits(){showC=showU=false;setSad(false);trajs();}
 function setSad(on){
   showSad=on;$('sadBtn').classList.toggle('on',on);$('sadBtn').setAttribute('aria-pressed',on);
   if(on&&!SAD&&!loadingS&&typeof DecompressionStream!=='undefined')
-    loadingS=fetchBin('lorenz/saddle.bin.gz').then(buf=>{const n=new DataView(buf).getUint32(4,true),q=new Uint16Array(buf,8,2*n);
-        SAD=new Float32Array(2*n);for(let i=0;i<2*n;i++)SAD[i]=-3+6*q[i]/65535;loadingS=null;if(SS){drawSS();space();PC.surf.sync();}PC.refreshGuide();})
+    loadingS=fetchBin('lorenz/saddle-q29.bin.gz').then(buf=>{const n=new DataView(buf).getUint32(4,true),q=new Uint16Array(buf,8,2*n);
+        SAD=new Float32Array(2*n);for(let i=0;i<2*n;i++)SAD[i]=-QL+2*QL*q[i]/65535;loadingS=null;if(SS){drawSS();space();PC.surf.sync();}PC.refreshGuide();})
       .catch(()=>{loadingS=null;setSad(false);});
   if(SS){drawSS();space();PC.surf.sync();}
 }
@@ -6022,7 +6030,7 @@ sz+(dt/6)*(d1z+2*d2z+2*d3z+d4z)];}
 // but never to need more than u0. If the grid leaves none within reach (the set is known at its points only), the
 // nearest one, a little beyond.
 function control(xd,yd,rnd){
-var band=SS.band,jc=Math.round((xd+3)/dxG),ic=Math.round((yd+3)/dxG),rad=Math.ceil(U0/dxG)+3,u2=U0*U0;
+var band=SS.band,jc=Math.round((xd+QL)/dxG),ic=Math.round((yd+QL)/dxG),rad=Math.ceil(U0/dxG)+3,u2=U0*U0;
 var i0=Math.max(0,ic-rad),i1=Math.min(N-1,ic+rad),j0=Math.max(0,jc-rad),j1=Math.min(N-1,jc+rad),n=0,best=Infinity,bi=-1,bj=-1;
 for(var i=i0;i<=i1;i++){var dy=yV[i]-yd,row=i*N;
 for(var j=j0;j<=j1;j++){if(band[row+j]>level)continue;
@@ -6086,7 +6094,7 @@ var ang=sr()*2*Math.PI,rad=XI0*Math.sqrt(sr());xc=xi+rad*Math.cos(ang);yc=yi+rad
 if(sx*sx+sy*sy+sz*sz>1e6)break;}
 traj.push(seg);if(!found)break;}
 uTraj=traj;uPts=pts;
-var n=pts.length/2,ux=[],uy=[];for(var i=0;i<n;i++){if(Math.abs(pts[2*i])<=3&&Math.abs(pts[2*i+1])<=3){ux.push(pts[2*i]);uy.push(pts[2*i+1]);}}
+var n=pts.length/2,ux=[],uy=[];for(var i=0;i<n;i++){if(Math.abs(pts[2*i])<=QL&&Math.abs(pts[2*i+1])<=QL){ux.push(pts[2*i]);uy.push(pts[2*i+1]);}}
 oU={x:ux,y:uy,escaped:false};}
 
 // =========================================================================
@@ -6119,14 +6127,14 @@ var pic=picture(pW*dpr<1300?2:1);cx.imageSmoothingEnabled=pic.M>pW*dpr;cx.imageS
 cx.strokeStyle='#bcc5d3';cx.lineWidth=1;cx.strokeRect(ml,mt,pW,pH);
 // Ticks
 cx.fillStyle='#64748b';cx.font='14px '+PC.MF;cx.textAlign='center';
-for(var v=-3;v<=3;v++){
-var px2=ml+(v+3)/6*pW,py2=mt+(3-v)/6*pH;
+for(var v=-Math.floor(QL);v<=QL;v++){
+var px2=ml+(v+QL)/(2*QL)*pW,py2=mt+(QL-v)/(2*QL)*pH;
 cx.fillText(String(v).replace('-','\u2212'),px2,H-mb+18);cx.textAlign='right';cx.fillText(String(v).replace('-','\u2212'),ml-7,py2+5);cx.textAlign='center';}
 // Axis labels
 cx.fillStyle='#334155';cx.font='italic 19px '+PC.MF;cx.textAlign='center';cx.fillText('x',ml+pW/2,H-6);
 cx.save();cx.translate(11,mt+pH/2);cx.rotate(-Math.PI/2);cx.fillText('y',0,0);cx.restore();
 // Legend
-var sc=pW/6,sy=pH/6,lx=ml+.12*pW,ly=mt+.88*pH;
+var sc=pW/(2*QL),sy=pH/(2*QL),lx=ml+.12*pW,ly=mt+.88*pH;
 var rx=Math.max(1.5,XI0*sc),ru=Math.max(1.5,U0*sc);      // the discs are never too small to be seen
 cx.beginPath();cx.ellipse(lx,ly-10,rx,Math.max(1.5,XI0*sy),0,0,2*Math.PI);
 cx.fillStyle='rgba(120,128,140,.22)';cx.fill();cx.strokeStyle='#6b7380';cx.lineWidth=1.5;cx.stroke();
@@ -6136,8 +6144,8 @@ cx.beginPath();cx.ellipse(lx,ly+14,ru,Math.max(1.5,U0*sy),0,0,2*Math.PI);
 cx.fillStyle='rgba(120,128,140,.22)';cx.fill();cx.strokeStyle='#6b7380';cx.lineWidth=1.5;cx.stroke();
 cx.fillStyle='#3c4450';PC.mtext(cx,lx+ru+7,ly+19,16,['i:u','S:0','r: = '+fmt(U0)]);
 // The points of the trajectories on the section and the chaotic saddle, inside the frame
-function toSX(v){return ml+(v+3)/6*pW;}
-function toSY(v){return mt+(3-v)/6*pH;}
+function toSX(v){return ml+(v+QL)/(2*QL)*pW;}
+function toSY(v){return mt+(QL-v)/(2*QL)*pH;}
 cx.save();cx.beginPath();cx.rect(ml,mt,pW,pH);cx.clip();
 // uncontrolled trajectory: the points from which its flights start, in black, joined by arrows
 if(uPts){var q=uPts,nq=q.length/2;
@@ -6176,7 +6184,7 @@ function buildBox(){
   for(const z of[2,38])for(const y of[-15,15])pts.push(-15,y,z,15,y,z);
   for(const z of[2,38])for(const x of[-15,15])pts.push(x,-15,z,x,15,z);
   V.scene.add(SP.lines(pts,0xd3d9e2,1));
-  const e=SP.lines([-3,-3,ZS,3,-3,ZS, 3,-3,ZS,3,3,ZS, 3,3,ZS,-3,3,ZS, -3,3,ZS,-3,-3,ZS],0x3366bb,.5);e.renderOrder=2;V.scene.add(e);
+  const e=SP.lines([-QL,-QL,ZS,QL,-QL,ZS, QL,-QL,ZS,QL,QL,ZS, QL,QL,ZS,-QL,QL,ZS, -QL,QL,ZS,-QL,-QL,ZS],0x3366bb,.5);e.renderOrder=2;V.scene.add(e);
   const ball=new THREE.SphereGeometry(RB,40,24),grey=new THREE.ShaderMaterial({vertexShader:BALL_VS,fragmentShader:BALL_FS});
   for(const c of[Cp,Cm]){const b=new THREE.Mesh(ball,grey);b.position.set(c[0],c[1],c[2]);V.scene.add(b);}
   gTraj=new THREE.Group();gUnc=new THREE.Group();gSad=new THREE.Group();V.scene.add(gTraj);V.scene.add(gUnc);V.scene.add(gSad);
@@ -6187,7 +6195,7 @@ function buildPlane(){
   const P=picture(PIC.st||2);
   if(mPlane&&mPlane.userData.M!==P.M){V.scene.remove(mPlane);mPlane.material.uniforms.map.value.dispose();mPlane.geometry.dispose();mPlane.material.dispose();mPlane=null;}
   if(!mPlane){
-    const mip=V.R.capabilities.isWebGL2,t=new THREE.DataTexture(P.lum,P.M,P.M,THREE.LuminanceFormat),h=3+3/(P.M-1);
+    const mip=V.R.capabilities.isWebGL2,t=new THREE.DataTexture(P.lum,P.M,P.M,THREE.LuminanceFormat),h=QL+QL/(P.M-1);
     t.generateMipmaps=mip;t.minFilter=mip?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;t.magFilter=THREE.LinearFilter;
     t.anisotropy=Math.min(8,V.R.capabilities.getMaxAnisotropy());
     mPlane=SP.plane([-h,-h,ZS,h,-h,ZS,h,h,ZS,-h,h,ZS],t);mPlane.userData={M:P.M,key:''};V.scene.add(mPlane);
@@ -6275,7 +6283,7 @@ ${G.lines(["\\dot x=\\sigma(y-x)","\\dot y=x(r-z)-y","\\dot z=xy-bz"])}
 ${G.eq("q","P")}
 <p>${G.bounds("q","P")} Both act on the plane. Between two crossings the system evolves on its own. Both bounds move with sliders. ${xi} takes ${XIS.length} values, from ${XIS[0]} to ${XIS[XIS.length-1]}. For each of them ${u} goes, in steps of about 3.5 %, from the lowest bound with a safe set up to 0.05${SS?': from '+fmt(SS.lev[0])+' for '+g("\\xi_0="+XI0,"ξ₀ = "+XI0):''}.</p>
 <h3>What is drawn and how it was obtained</h3>
-${pView==='U'?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")}, the square ${g("[-3,3]\\times[-3,3]")} of the section, with the safe set of the ${xi} and ${u} of the sliders in <b>blue</b>. It contains the crossing points from which the trajectory can be kept away from ${Cp} and ${Cm} forever. The safe sets were computed beforehand on a grid of ${n} × ${n} points (a finer one for the two smallest ${xi}). First the map ${g("P","P")}: from each grid point the Lorenz equations are integrated until the next crossing. Then, for each ${xi} and each ${u} of the sliders, the safe set, with the Sculpting Algorithm: ${G.sculpt}. The discs show the size of ${xi} and ${u}.</p>
+${pView==='U'?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")}, the square ${g("[-"+QL+","+QL+"]\\times[-"+QL+","+QL+"]")} of the section, with the safe set of the ${xi} and ${u} of the sliders in <b>blue</b>. It contains the crossing points from which the trajectory can be kept away from ${Cp} and ${Cm} forever. ${g("Q","Q")} stops just short of the points ${g("(\\pm 2.957,\\pm 0.722)","(±2.957, ±0.722)")} where the two unstable periodic orbits around ${Cp} and ${Cm} cross the section: beyond them the trajectory spirals into ${Cp} or ${Cm}. The safe sets were computed beforehand on a grid of ${n} × ${n} points (a finer one for the two smallest ${xi}). First the map ${g("P","P")}: from each grid point the Lorenz equations are integrated until the next crossing. Then, for each ${xi} and each ${u} of the sliders, the safe set, with the Sculpting Algorithm: ${G.sculpt}. The discs show the size of ${xi} and ${u}.</p>
 ${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, 100 crossings long, in <b>amber</b>, integrated here. It starts at a point of the safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}. The short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
 <h3>Orbits</h3>
 <p><b>Controlled</b> starts a new controlled trajectory at a random point of the safe set. <b>Uncontrolled</b> draws, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind, but no control: sooner or later it stops coming back to the section and spirals into ${Cp} or ${Cm}. On the section, its crossing points are joined by arrows. Each press draws another one from the same point. <b>Chaotic saddle</b> shows, in <b>green</b>, the points of ${g("Q","Q")} whose trajectory stays in ${g("Q","Q")} with no disturbance and no control: the set that an uncontrolled trajectory follows for a while before it escapes. It was computed beforehand: of 260,000 points of ${g("Q","Q")} taken at random, those that stay in ${g("Q","Q")} for 20 returns, drawn where they are after the first 10${SAD?' ('+(SAD.length/2).toLocaleString('en-US')+' points)':''}. <b>Clear</b> removes the trajectories and the saddle.</p>
