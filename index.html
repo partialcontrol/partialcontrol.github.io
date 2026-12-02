@@ -5911,6 +5911,7 @@ const XIS=[.01,.015,.02,.025,.03,.035,.04,.045,.05],XI_FIRST=4;
 // where the unstable periodic orbits around C+ and C- cross it: beyond them a trajectory spirals into C+ or C-, and with
 // those points inside Q a control larger than the disturbance could hold the trajectory beside them for ever.
 const QL=2.9;
+const NCROSS=200;   // crossings of the section of each trajectory
 // level: place of the control bound in the ladder; xiK: place of the disturbance bound of its slider in XIS; dataK: that
 // of the safe sets on screen (SS); loadK: that of the ones being fetched (-1: none)
 var SS=null,level=0,xiK=XI_FIRST,dataK=-1,loadK=-1,fail='';
@@ -5969,7 +5970,7 @@ function apply(){
 }
 function trajs(){
   fTraj=cPts=uTraj=uPts=oC=oU=null;
-  if(showC)computeTraj(100);if(showU)computeUnc(100);
+  if(showC)computeTraj(NCROSS);if(showU)computeUnc(NCROSS);
   texts();notes();drawSS();space();PC.surf.sync();
 }
 function safeAt(x,y){const j=Math.round((x+QL)/dxG),i=Math.round((y+QL)/dxG);return i>=0&&i<N&&j>=0&&j<N&&SS.band[i*N+j]<=level;}
@@ -6284,7 +6285,7 @@ ${G.eq("q","P")}
 <p>${G.bounds("q","P")} Both act on the plane. Between two crossings the system evolves on its own. Both bounds move with sliders. ${xi} takes ${XIS.length} values, from ${XIS[0]} to ${XIS[XIS.length-1]}. For each of them ${u} goes, in steps of about 3.5 %, from the lowest bound with a safe set up to 0.05${SS?': from '+fmt(SS.lev[0])+' for '+g("\\xi_0="+XI0,"ξ₀ = "+XI0):''}.</p>
 <h3>What is drawn and how it was obtained</h3>
 ${pView==='U'?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")}, the square ${g("[-"+QL+","+QL+"]\\times[-"+QL+","+QL+"]")} of the section, with the safe set of the ${xi} and ${u} of the sliders in <b>blue</b>. It contains the crossing points from which the trajectory can be kept away from ${Cp} and ${Cm} forever. ${g("Q","Q")} stops just short of the points ${g("(\\pm 2.957,\\pm 0.722)","(±2.957, ±0.722)")} where the two unstable periodic orbits around ${Cp} and ${Cm} cross the section: beyond them the trajectory spirals into ${Cp} or ${Cm}. The safe sets were computed beforehand on a grid of ${n} × ${n} points (a finer one for the two smallest ${xi}). First the map ${g("P","P")}: from each grid point the Lorenz equations are integrated until the next crossing. Then, for each ${xi} and each ${u} of the sliders, the safe set, with the Sculpting Algorithm: ${G.sculpt}. The discs show the size of ${xi} and ${u}.</p>
-${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, 100 crossings long, in <b>amber</b>, integrated here. It starts at a point of the safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}. The short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
+${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, ${NCROSS} crossings long, in <b>amber</b>, integrated here. It starts at a point of the safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives a random disturbance of size up to ${xi} and then the control, which takes it to a point of the safe set chosen at random among those within reach, at a distance of at most ${u}. Any of them will do: the aim is not to spend as little control as possible but never to need more than ${u}. The short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
 <h3>Orbits</h3>
 <p><b>Controlled</b> starts a new controlled trajectory at a random point of the safe set. <b>Uncontrolled</b> draws, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind, but no control: sooner or later it stops coming back to the section and spirals into ${Cp} or ${Cm}. On the section, its crossing points are joined by arrows. Each press draws another one from the same point. <b>Chaotic saddle</b> shows, in <b>green</b>, the points of ${g("Q","Q")} whose trajectory stays in ${g("Q","Q")} with no disturbance and no control: the set that an uncontrolled trajectory follows for a while before it escapes. It was computed beforehand: of 260,000 points of ${g("Q","Q")} taken at random, those that stay in ${g("Q","Q")} for 20 returns, drawn where they are after the first 10${SAD?' ('+(SAD.length/2).toLocaleString('en-US')+' points)':''}. <b>Clear</b> removes the trajectories and the saddle.</p>
 <h3>What you can change</h3>
