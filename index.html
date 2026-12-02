@@ -600,9 +600,9 @@ body.guide-push #guide{box-shadow:none}
 /* ---------- 2D: McCann-Yodzis on a Poincaré section, laid out as the Lorenz section: on the left the safe set (.m3-s)
    or the safety function (.m3-u), on the right the trajectories; both bounds move with sliders ---------- */
 #m3-root:not(.u-view) .m3-u,#m3-root.u-view .m3-s{display:none}
-#m3-c0,#m3-c1,#m3-c2{position:relative;z-index:1;cursor:grab;touch-action:none}
+#m3-c0,#m3-c1,#m3-c2,#p3-c2{position:relative;z-index:1;cursor:grab;touch-action:none}
 #m3-c0:active,#m3-c1:active{cursor:grabbing}
-#m3-root .ov{z-index:2;padding:0 14px;text-align:center}
+:is(#p3-root,#m3-root) .ov{z-index:2;padding:0 14px;text-align:center}
 #m3-root .m3-ctl{top:8px;left:8px;right:auto;bottom:auto}
 #m3-root .m3-ctl .seg{background:rgba(238,241,245,.96);box-shadow:0 1px 3px rgba(28,36,48,.14)}
 #m3-root .m3-ctl .seg button{height:30px;font-size:14.5px;padding:0 12px}
@@ -5615,6 +5615,131 @@ PC.register("3d",{
 
 </script>
 <script>
+// ===========================================================================
+//  Pictures in space of the flows on a Poincaré section (Lorenz, McCann-Yodzis): the view, which turns, zooms and
+//  moves, and what both draw in it with three.js (each one loads it before calling gl): lines, the plane of the section
+//  with the safe set on it, dots on that plane and the trajectories as threads.
+// ===========================================================================
+PC.space=(function(){
+// A picture in space (parallel projection) on the canvas c. The view turns about the point t. On the screen,
+// right = (ca,-sa,0) and up = (sa se, ca se, ce); the viewer looks along (sa ce, ca ce, -se). The scene is drawn with
+// three.js on a canvas of its own, under c, which takes the pointer and carries the names and numbers.
+// o: az, el and t, the first view; fit, width and height of the scene in that view, in its units, and the room in pixels
+// that its names take; elMin, the lowest el; root, the element of the page whose class "on" says that the picture is
+// on screen (and on, if given, whether it is the one shown); labels, what is written on c; dist, the distance from the
+// viewer to t (larger than the scene; 10 if not given); smin, the smallest scale, in pixels per unit (20 if not given)
+function View(c,o){
+  const host=c.parentElement,D=o.dist||10,S0=o.smin||20;
+  const v={c,o,az:o.az,el:o.el,zm:1,t:o.t.slice(),W:120,H:120,d:1,R:null,scene:null,cam:null,raf:0,res:{value:null},px:{value:1},dot:{value:1},sad:{value:1}};
+  v.trig=()=>{v.ca=Math.cos(v.az);v.sa=Math.sin(v.az);v.ce=Math.cos(v.el);v.se=Math.sin(v.el);
+    const f=o.fit,m=PC.isMobile()?.8:1;v.s=v.zm*Math.max(S0,Math.min((v.W-m*f[2])/f[0],(v.H-m*f[3])/f[1]));};   // at zm = 1 the scene and its names fit
+  v.X=(x,y)=>v.W/2+v.s*((x-v.t[0])*v.ca-(y-v.t[1])*v.sa);
+  v.Y=(x,y,z)=>v.H/2-v.s*((z-v.t[2])*v.ce+((x-v.t[0])*v.sa+(y-v.t[1])*v.ca)*v.se);
+  const toSpace=(vx,vy)=>[vx*v.ca+vy*v.sa*v.se,-vx*v.sa+vy*v.ca*v.se,vy*v.ce];           // a displacement on the screen, in units of the scene
+  v.size=()=>{
+    const pad=PC.isMobile()?8:12,W=Math.max(120,host.clientWidth-pad),H=Math.max(120,host.clientHeight-pad),d=window.devicePixelRatio||1;
+    v.W=W;v.H=H;v.d=d;c.style.width=W+'px';c.style.height=H+'px';c.width=Math.round(W*d);c.height=Math.round(H*d);
+    if(!v.R)return;
+    const pr=Math.min(d,2),g=v.R.domElement;v.R.setPixelRatio(pr);v.R.setSize(W,H,false);
+    g.style.cssText='position:absolute;left:'+c.offsetLeft+'px;top:'+c.offsetTop+'px;width:'+W+'px;height:'+H+'px';
+    g.className=c.className;
+    v.res.value.set(W*pr/2,H*pr/2);v.px.value=(PC.isMobile()?1.2:1.5)*pr;v.dot.value=3.6*pr;v.sad.value=2.2*pr;       // threads as wide as in the 3D systems
+  };
+  v.gl=()=>{
+    try{v.R=new THREE.WebGLRenderer({antialias:true});}catch(e){v.R=null;return false;}
+    v.R.setClearColor(0xfdfdfe,1);v.R.domElement.style.position='absolute';v.R.domElement.className=c.className;host.insertBefore(v.R.domElement,c);
+    v.scene=new THREE.Scene();v.cam=new THREE.OrthographicCamera(-1,1,1,-1,D/10,1.9*D);v.cam.matrixAutoUpdate=false;
+    v.res.value=new THREE.Vector2(1,1);v.size();return true;
+  };
+  v.draw=()=>{if(!v.raf)v.raf=requestAnimationFrame(()=>{v.raf=0;v.now();});};
+  v.now=()=>{
+    if(!o.root.classList.contains('on')||(o.on&&!o.on()))return;
+    v.trig();const cx=c.getContext('2d');cx.setTransform(v.d,0,0,v.d,0,0);cx.clearRect(0,0,v.W,v.H);
+    if(!v.R)return;
+    const gx=v.sa*v.ce,gy=v.ca*v.ce,gz=-v.se,k=v.cam,hw=v.W/(2*v.s),hh=v.H/(2*v.s);     // the camera, D units before the point t
+    k.matrix.set(v.ca,v.sa*v.se,-gx,v.t[0]-D*gx, -v.sa,v.ca*v.se,-gy,v.t[1]-D*gy, 0,v.ce,-gz,v.t[2]-D*gz, 0,0,0,1);
+    k.left=-hw;k.right=hw;k.top=hh;k.bottom=-hh;k.updateProjectionMatrix();k.matrixWorldNeedsUpdate=true;
+    v.R.render(v.scene,k);if(o.labels)o.labels(cx,v);
+  };
+  v.reset=()=>{v.az=o.az;v.el=o.el;v.zm=1;v.t=o.t.slice();v.draw();};
+  // turning, zooming at the pointer and moving
+  let dr=0,lx=0,ly=0,pinching=false,pinchD0=0,midX0=0,midY0=0;
+  const pan=(dx,dy)=>{v.trig();const w=toSpace(dx/v.s,-dy/v.s);v.t[0]-=w[0];v.t[1]-=w[1];v.t[2]-=w[2];};   // the point under the pointer follows it
+  const zoom=(mx,my,nz)=>{nz=Math.max(.2,Math.min(400,nz));v.trig();                                         // towards the point under the pointer
+    const w=toSpace((mx-v.W/2)/v.s,-(my-v.H/2)/v.s),f=1-v.zm/nz;v.t[0]+=w[0]*f;v.t[1]+=w[1]*f;v.t[2]+=w[2]*f;v.zm=nz;};
+  const mv=(x,y)=>{if(!dr)return;const dx=x-lx,dy=y-ly;lx=x;ly=y;
+    if(dr===2)pan(dx,dy);else{v.az+=dx*.007;v.el=Math.max(o.elMin,Math.min(1.5,v.el+dy*.007));}v.draw();};
+  c.addEventListener('mousedown',e=>{dr=e.button===2||e.shiftKey?2:1;lx=e.clientX;ly=e.clientY;e.preventDefault();});
+  c.addEventListener('contextmenu',e=>e.preventDefault());
+  c.addEventListener('dblclick',v.reset);
+  window.addEventListener('mousemove',e=>mv(e.clientX,e.clientY));
+  window.addEventListener('mouseup',()=>{dr=0;});
+  c.addEventListener('wheel',e=>{e.preventDefault();const rc=c.getBoundingClientRect();
+    const f=e.ctrlKey?Math.exp(Math.max(-40,Math.min(40,e.deltaY))*0.012):1+Math.max(-3,Math.min(3,e.deltaY*0.01))*0.04;
+    zoom(e.clientX-rc.left,e.clientY-rc.top,v.zm/f);v.draw();},{passive:false});
+  // touch: one finger turns, two fingers zoom at the fingers and move
+  const tDist=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+  const tMid=e=>[(e.touches[0].clientX+e.touches[1].clientX)/2,(e.touches[0].clientY+e.touches[1].clientY)/2];
+  c.addEventListener('touchstart',e=>{e.preventDefault();
+    if(e.touches.length===2){pinching=true;dr=0;pinchD0=tDist(e);const m=tMid(e);midX0=m[0];midY0=m[1];}
+    else if(e.touches.length===1&&!pinching){dr=1;lx=e.touches[0].clientX;ly=e.touches[0].clientY;}},{passive:false});
+  c.addEventListener('touchmove',e=>{e.preventDefault();
+    if(e.touches.length===2&&pinching){const d=tDist(e),m=tMid(e),rc=c.getBoundingClientRect();
+      if(pinchD0>0&&d>0)zoom(m[0]-rc.left,m[1]-rc.top,v.zm*d/pinchD0);
+      pan(m[0]-midX0,m[1]-midY0);pinchD0=d;midX0=m[0];midY0=m[1];v.draw();}
+    else if(e.touches.length===1&&!pinching)mv(e.touches[0].clientX,e.touches[0].clientY);},{passive:false});
+  c.addEventListener('touchend',e=>{e.preventDefault();if(e.touches.length<2)pinching=false;if(e.touches.length===0)dr=0;
+    else if(e.touches.length===1){dr=1;lx=e.touches[0].clientX;ly=e.touches[0].clientY;}},{passive:false});
+  return v;
+}
+const lines=(pts,color,opacity)=>new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(pts),3)),
+  new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity,depthWrite:opacity>=1}));
+// a rectangle with the corners p, which takes a picture
+function quad(p){
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(p),3));
+  g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array([0,0,1,0,1,1,0,1]),2));g.setIndex([0,1,2,0,2,3]);return g;
+}
+function clear(g){while(g.children.length){const m=g.children[0];g.remove(m);m.geometry.dispose();m.material.dispose();}}
+const UV_VS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+// The plane of the section, with the corners p, and the safe set on it: map is a picture of the plane, as opaque as
+// the part of each of its cells that is safe. It is drawn after the trajectories: the part of a trajectory behind the
+// plane is seen through it, veiled, and the part in front is clean.
+const PLANE_FS=`uniform sampler2D map;varying vec2 vUv;
+void main(){float a=texture2D(map,vUv).r*.92;gl_FragColor=vec4(mix(vec3(.96,.97,.988),vec3(.2,.4,.733),a),a+.72*(1.-a));}`;
+function plane(p,map){
+  const m=new THREE.Mesh(quad(p),new THREE.ShaderMaterial({vertexShader:UV_VS,fragmentShader:PLANE_FS,side:THREE.DoubleSide,
+    transparent:true,depthWrite:false,uniforms:{map:{value:map}}}));
+  m.renderOrder=1;return m;
+}
+// small round dots on the plane, a hair in front of it: in red, where the trajectory leaves the plane after each
+// correction; in green, the chaotic saddle. On a surface (solid = true) they are drawn before the glass, and keep
+// their place in depth so that a wall behind them does not cover them
+const DOT_VS=`uniform float px;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z-=.0007;gl_PointSize=px;}`;
+const DOT_FS=`uniform vec3 col;void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;gl_FragColor=vec4(col,1.-smoothstep(.6,1.,r));}`;
+function dots(pos,col,px,order,solid){
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const d=new THREE.Points(g,new THREE.ShaderMaterial({vertexShader:DOT_VS,fragmentShader:DOT_FS,transparent:true,depthWrite:!!solid,uniforms:{px,col:{value:new THREE.Vector3(col[0],col[1],col[2])}}}));
+  d.renderOrder=order;d.frustumCulled=false;return d;
+}
+const RED=[.863,.149,.149],GREEN=[.07,.59,.31];
+// The trajectories, as the threads of the 3D systems: one thread for each flight between two crossings, so that every
+// flight starts and ends exactly on its points of the plane. All are shaded as one body.
+// list: for each trajectory, its flights (or nothing), its colour and the group of the view v that takes its threads
+function threads(v,list){
+  const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],ms=[];
+  for(const [segs,color,group] of list){if(!segs)continue;
+    for(const seg of segs){for(let i=0;i<seg.length;i++){const k=i%3,x=seg[i];if(x<lo[k])lo[k]=x;if(x>hi[k])hi[k]=x;}
+      const m=PC.threadMesh(seg,color,v.res,v.px);if(m){ms.push(m);group.add(m);}}}
+  const rad=Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/2||1;
+  ms.forEach(m=>{const u=m.material.uniforms;u.ctr.value.set((lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2);u.rad.value=rad;});
+}
+// The corrections of a controlled trajectory, on the plane: each one a short red segment (seg, its two ends) and a red
+// dot where the trajectory leaves the plane after it (pos)
+function corrections(v,group,seg,pos){const sg=lines(seg,0xdc2626,.9);sg.renderOrder=3;group.add(sg);group.add(dots(pos,RED,v.dot,4));}
+// the chaotic saddle, on the plane, at the points pos
+function saddle(v,group,pos){group.add(dots(pos,GREEN,v.sad,5));}
+return{View,lines,quad,clear,UV_VS,plane,dots,RED,GREEN,threads,corrections,saddle};
+})();
 (function(){
 
 // =========================================================================
@@ -5633,17 +5758,16 @@ var N,dxG,xV,yV,XI0,U0;   // grid of the safe sets on screen and the two bounds
 // (uTraj, its flights; uPts, the points of the section from which they start); oC and oU, their points for the surface
 var start=null,cseed=42,useed=7,showC=true,showU=false,fTraj,cPts,uTraj=null,uPts=null,oC=null,oU=null;
 var showSad=false,SAD=null,loadingS=null;
-// 3D camera — CLOSE-UP view
-var az=-40*Math.PI/180, el=25*Math.PI/180, vD=55, tx=0, ty=0, tz=19;
 var dpr=window.devicePixelRatio||1;
 function cW(c){return c.width/dpr;} function cH(c){return c.height/dpr;}
 const $=id=>document.getElementById("p3-"+id);
-function setupC(){dpr=window.devicePixelRatio||1;['c1','c2'].forEach(id=>{const c=$(id),w=c.parentElement;
+// the canvas of the section: a square on a large screen, the whole of its box on a phone
+function setupC(){dpr=window.devicePixelRatio||1;const c=$('c1'),w=c.parentElement;
 const s=Math.max(120,Math.min(w.clientWidth-(PC.isMobile()?8:12),w.clientHeight-(PC.isMobile()?8:12),900));
-const fill=id==='c1'&&PC.isMobile(),sw=fill?Math.max(120,w.clientWidth-8):s,sh=fill?Math.max(120,w.clientHeight-8):s;
+const fill=PC.isMobile(),sw=fill?Math.max(120,w.clientWidth-8):s,sh=fill?Math.max(120,w.clientHeight-8):s;
 c.style.width=sw+'px';c.style.height=sh+'px';
 c.width=Math.round(sw*dpr);c.height=Math.round(sh*dpr);
-c.getContext('2d').setTransform(dpr,0,0,dpr,0,0);});}
+c.getContext('2d').setTransform(dpr,0,0,dpr,0,0);}
 // =========================================================================
 //  DATA: the safe sets, computed beforehand
 // =========================================================================
@@ -5703,7 +5827,7 @@ function apply(){
 function trajs(){
   fTraj=cPts=uTraj=uPts=oC=oU=null;
   if(showC)computeTraj(100);if(showU)computeUnc(100);
-  texts();notes();drawSS();draw3D();PC.surf.sync();
+  texts();notes();drawSS();space();PC.surf.sync();
 }
 function safeAt(x,y){const j=Math.round((x+3)/dxG),i=Math.round((y+3)/dxG);return i>=0&&i<N&&j>=0&&j<N&&SS.band[i*N+j]<=level;}
 function nearestSafe(x,y){
@@ -5728,9 +5852,9 @@ function setSad(on){
   showSad=on;$('sadBtn').classList.toggle('on',on);$('sadBtn').setAttribute('aria-pressed',on);
   if(on&&!SAD&&!loadingS&&typeof DecompressionStream!=='undefined')
     loadingS=fetchBin('lorenz/saddle.bin.gz').then(buf=>{const n=new DataView(buf).getUint32(4,true),q=new Uint16Array(buf,8,2*n);
-        SAD=new Float32Array(2*n);for(let i=0;i<2*n;i++)SAD[i]=-3+6*q[i]/65535;loadingS=null;if(SS){drawSS();draw3D();PC.surf.sync();}PC.refreshGuide();})
+        SAD=new Float32Array(2*n);for(let i=0;i<2*n;i++)SAD[i]=-3+6*q[i]/65535;loadingS=null;if(SS){drawSS();space();PC.surf.sync();}PC.refreshGuide();})
       .catch(()=>{loadingS=null;setSad(false);});
-  if(SS){drawSS();draw3D();PC.surf.sync();}
+  if(SS){drawSS();space();PC.surf.sync();}
 }
 function texts(){
   $('si').textContent=loadK>=0&&SS?'loading ξ₀ = '+XIS[loadK]:SS?SS.count[level].toLocaleString()+' safe points':'';
@@ -5738,8 +5862,9 @@ function texts(){
 }
 // what the pictures say while they have nothing to show
 function notes(){
-  const t=fail||(!SS?'Loading the safe sets':'');
-  for(const id of['o1','o2']){$(id).textContent=t;$(id).style.display=t?'':'none';}
+  const a=fail||(!SS?'Loading the safe sets':'');
+  const b=(three===3?'This browser cannot draw 3D graphics (WebGL is not available).':'')||fail||fail3||(three<2||!SS?'Loading the safe sets':'');
+  $('o1').textContent=a;$('o1').style.display=a?'':'none';$('o2').textContent=b;$('o2').style.display=b?'':'none';
 }
 
 // =========================================================================
@@ -5825,17 +5950,25 @@ oU={x:ux,y:uy,escaped:false};}
 // =========================================================================
 //  DRAW SAFE SET (Panel 1)
 // =========================================================================
+// The safe set of the bounds of the sliders as a picture of Q with a cell for each grid point (st = 1) or, for a small
+// picture, for one of every two (st = 2); M cells a side. cv, in blue on white, is for the section; lum, opaque in the
+// safe set, for the plane in phase space. It is made again only when the safe set changes.
+var PIC={key:'',st:0,M:0,cv:document.createElement('canvas'),lum:null};
+function picture(st){
+var key=dataK+'/'+level+'/'+st;if(PIC.key===key)return PIC;
+var band=SS.band,M=Math.floor((N-1)/st)+1,oc=PIC.cv;
+if(PIC.M!==M){oc.width=M;oc.height=M;PIC.lum=new Uint8Array(M*M);PIC.M=M;}
+var ox=oc.getContext('2d'),img=ox.createImageData(M,M),p32=new Uint32Array(img.data.buffer),lum=PIC.lum;
+for(var i=0;i<M;i++){var row=i*st*N,o=(M-1-i)*M,q=i*M;
+for(var j=0;j<M;j++){if(band[row+j*st]<=level){p32[o+j]=0xffbb6633;lum[q+j]=255;}else{p32[o+j]=0xffffffff;lum[q+j]=0;}}}     // rgb(51,102,187) or white
+ox.putImageData(img,0,0);PIC.key=key;PIC.st=st;return PIC;
+}
 function drawSS(){
 var c=$('c1'),cx=c.getContext('2d'),W=cW(c),H=cH(c);
 cx.fillStyle='#fff';cx.fillRect(0,0,W,H);
 if(!SS)return;
 var mob=PC.isMobile(),ml=mob?40:48,mt=mob?12:48,mr=mob?14:48,mb=mob?44:48,m=ml,pW=W-ml-mr,pH=H-mt-mb;
-var band=SS.band,st=N>1200&&pW*dpr<1300?2:1,M=Math.floor((N-1)/st)+1;      // on a small picture, one grid point of every two
-var oc=drawSS.cv||(drawSS.cv=document.createElement('canvas'));if(oc.width!==M){oc.width=M;oc.height=M;}
-var ox=oc.getContext('2d'),img=ox.createImageData(M,M),p32=new Uint32Array(img.data.buffer);
-for(var i=0;i<M;i++){var row=i*st*N,o=(M-1-i)*M;
-for(var j=0;j<M;j++)p32[o+j]=band[row+j*st]<=level?0xffbb6633:0xffffffff;}     // rgb(51,102,187) or white
-ox.putImageData(img,0,0);cx.imageSmoothingEnabled=false;cx.drawImage(oc,ml,mt,pW,pH);
+cx.imageSmoothingEnabled=false;cx.drawImage(picture(N>1200&&pW*dpr<1300?2:1).cv,ml,mt,pW,pH);
 // Frame
 cx.strokeStyle='#bcc5d3';cx.lineWidth=1;cx.strokeRect(ml,mt,pW,pH);
 // Ticks
@@ -5876,167 +6009,83 @@ cx.restore();
 }
 
 // =========================================================================
-//  3D PROJECTION  — close-up camera centred on attractor
+//  THE TRAJECTORIES IN PHASE SPACE (Panel 2)
 // =========================================================================
-function pr(px,py,pz,c){
-  // Orbit around target (tx, ty, tz)
-  var x=px-tx, y=py-ty, z=pz-tz;
-  var ca=Math.cos(az),sa=Math.sin(az);
-  var x1=x*ca-y*sa, y1=x*sa+y*ca;
-  var ce=Math.cos(el),se=Math.sin(el);
-  var x2=x1, y2=z*ce-y1*se, z2=z*se+y1*ce;
-  var dz=vD+z2;
-  if(dz<0.01) return [0,0,false];
-  var f=cW(c)*0.95, p=f/dz;
-  return [cW(c)/2+x2*p, cH(c)/2-y2*p, true];
+// Drawn as in the McCann-Yodzis view, with the same pieces (PC.space): the box, the plane of the section with the safe
+// set of the bounds of the sliders on it, the trajectories as threads (the controlled one in amber, the uncontrolled
+// one in black), the corrections in red and the chaotic saddle in green.
+const SP=PC.space,D2R=Math.PI/180;
+var three=0,fail3='',gTraj=null,gUnc=null,gSad=null,mPlane=null;   // three: three.js not loaded (0), loading (1), ready (2), no WebGL (3)
+// first view: the box seen from a little below the plane, as large as it fits with its names
+const V=SP.View($('c2'),{root:$('root'),az:-40*D2R,el:-25*D2R,t:[0,0,20],fit:[42.3,50.5,34,40],elMin:-1.5,dist:100,smin:2,labels:names});
+function buildBox(){
+  const pts=[];
+  for(const x of[-15,15])for(const y of[-15,15])pts.push(x,y,2,x,y,38);
+  for(const z of[2,38])for(const y of[-15,15])pts.push(-15,y,z,15,y,z);
+  for(const z of[2,38])for(const x of[-15,15])pts.push(x,-15,z,x,15,z);
+  V.scene.add(SP.lines(pts,0xd3d9e2,1));
+  const e=SP.lines([-3,-3,ZS,3,-3,ZS, 3,-3,ZS,3,3,ZS, 3,3,ZS,-3,3,ZS, -3,3,ZS,-3,-3,ZS],0x3366bb,.5);e.renderOrder=2;V.scene.add(e);
+  gTraj=new THREE.Group();gUnc=new THREE.Group();gSad=new THREE.Group();V.scene.add(gTraj);V.scene.add(gUnc);V.scene.add(gSad);
 }
-// Convert view-space displacement to world-space
-function v2w(vx,vy){
-  var ce=Math.cos(el),se=Math.sin(el);
-  var ca=Math.cos(az),sa=Math.sin(az);
-  var x1=vx, y1=-vy*se, zl=vy*ce;
-  return [x1*ca+y1*sa, -x1*sa+y1*ca, zl];
+// The plane: the square Q of the section z = 19 with the safe set on it, from the picture of the section (PIC). That
+// picture has a cell for each of its grid points, so its edge is half a cell beyond Q.
+function buildPlane(){
+  const P=picture(PIC.st||2);
+  if(mPlane&&mPlane.userData.M!==P.M){V.scene.remove(mPlane);mPlane.material.uniforms.map.value.dispose();mPlane.geometry.dispose();mPlane.material.dispose();mPlane=null;}
+  if(!mPlane){
+    const mip=V.R.capabilities.isWebGL2,t=new THREE.DataTexture(P.lum,P.M,P.M,THREE.LuminanceFormat),h=3+3/(P.M-1);
+    t.generateMipmaps=mip;t.minFilter=mip?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;t.magFilter=THREE.LinearFilter;
+    t.anisotropy=Math.min(8,V.R.capabilities.getMaxAnisotropy());
+    mPlane=SP.plane([-h,-h,ZS,h,-h,ZS,h,h,ZS,-h,h,ZS],t);mPlane.userData={M:P.M,key:''};V.scene.add(mPlane);
+  }
+  if(mPlane.userData.key!==P.key){mPlane.material.uniforms.map.value.needsUpdate=true;mPlane.userData.key=P.key;}
 }
-
-// =========================================================================
-//  DRAW 3D (Panel 2)
-// =========================================================================
-var d3Frame=0;
-function draw3D(){if(!d3Frame)d3Frame=requestAnimationFrame(function(){d3Frame=0;draw3DNow();});}
-function draw3DNow(){
-var c=$('c2'),cx=c.getContext('2d'),W=cW(c),H=cH(c);
-cx.fillStyle='#fdfdfe';cx.fillRect(0,0,W,H);
-if(!SS)return;
-
-// Tight wireframe box around Lorenz region: x,y in [-15,15], z in [2,38]
-var bxC=[[-15,-15],[15,-15],[15,15],[-15,15]];
-cx.strokeStyle='#dde2ea';cx.lineWidth=.5;
-// Bottom z=2
-cx.beginPath();var started=false;
-for(var i=0;i<5;i++){var p=pr(bxC[i%4][0],bxC[i%4][1],2,c);if(!p[2]){started=false;continue;}started?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]);started=true;}cx.stroke();
-// Top z=38
-cx.beginPath();started=false;
-for(var i=0;i<5;i++){var p=pr(bxC[i%4][0],bxC[i%4][1],38,c);if(!p[2]){started=false;continue;}started?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]);started=true;}cx.stroke();
-// Verticals
-for(var i=0;i<4;i++){var pb=pr(bxC[i][0],bxC[i][1],2,c),pt=pr(bxC[i][0],bxC[i][1],38,c);
-if(pb[2]&&pt[2]){cx.beginPath();cx.moveTo(pb[0],pb[1]);cx.lineTo(pt[0],pt[1]);cx.stroke();}}
-
-// Poincaré plane (slightly larger than safe set region for visibility)
-var plV=[[-4,-4,ZS],[4,-4,ZS],[4,4,ZS],[-4,4,ZS]].map(function(v){return pr(v[0],v[1],v[2],c);});
-var allVis=plV.every(function(p){return p[2];});
-if(allVis){cx.beginPath();cx.moveTo(plV[0][0],plV[0][1]);
-for(var i=1;i<4;i++)cx.lineTo(plV[i][0],plV[i][1]);
-cx.closePath();cx.fillStyle='rgba(51,102,187,.08)';cx.fill();
-cx.strokeStyle='rgba(51,102,187,.35)';cx.lineWidth=1;cx.stroke();}
-
-// Safe set dots
-if(SS){cx.fillStyle='rgba(51,102,187,.5)';var band=SS.band;
-var st=Math.max(1,Math.floor(N/200));
-cx.beginPath();
-for(var i=0;i<N;i+=st)for(var j=0;j<N;j+=st){
-if(band[i*N+j]>level)continue;var p=pr(xV[j],yV[i],ZS,c);if(p[2])cx.rect(p[0]-.8,p[1]-.8,1.6,1.6);}
-cx.fill();}
-
-// Chaotic saddle, on the plane
-if(showSad&&SAD){cx.fillStyle='rgba(18,150,80,.95)';cx.beginPath();
-for(var i=0;i<SAD.length;i+=2){var p=pr(SAD[i],SAD[i+1],ZS,c);if(p[2])cx.rect(p[0]-.7,p[1]-.7,1.4,1.4);}
-cx.fill();}
-
-// Trajectories — skip clipped vertices, restart path after gaps. The uncontrolled one in black, and over it the
-// controlled one in amber
-function path(T,color,lw){
-if(!T)return;cx.strokeStyle=color;cx.lineWidth=lw;cx.lineJoin='round';
-cx.beginPath();
-for(var s=0;s<T.length;s++){
-var seg=T[s],nP=seg.length/3;if(nP<2)continue;
-var pen=false,qx=0,qy=0;
-for(var i=0;i<nP;i++){var p=pr(seg[i*3],seg[i*3+1],seg[i*3+2],c);
-if(!p[2]){pen=false;continue;}
-if(pen&&i<nP-1&&Math.abs(p[0]-qx)+Math.abs(p[1]-qy)<1.2)continue;
-pen?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]);pen=true;qx=p[0];qy=p[1];}}
-cx.stroke();}
-path(uTraj,'rgba(12,14,18,.62)',0.8);path(fTraj,PC.CTRL,1.1);
-
-// Controls (yellow) — clip
-if(cPts){var nCtrl=cPts.length/6;
-cx.strokeStyle='rgba(220,38,38,.9)';cx.lineWidth=1.0;
-for(var i=0;i<nCtrl;i++){
-var p1=pr(cPts[i*6],cPts[i*6+1],ZS,c),p2=pr(cPts[i*6+4],cPts[i*6+5],ZS,c);
-if(p1[2]&&p2[2]){
-cx.beginPath();cx.moveTo(p1[0],p1[1]);cx.lineTo(p2[0],p2[1]);cx.stroke();}}
-cx.fillStyle='#dc2626';
-for(var i=0;i<nCtrl;i++){var p2=pr(cPts[i*6+4],cPts[i*6+5],ZS,c);if(p2[2]){cx.beginPath();cx.arc(p2[0],p2[1],2,0,2*Math.PI);cx.fill();}}}
-
-// Attractors — clip (orange)
-for(var a=0;a<2;a++){
-var at=a===0?Cp:Cm, lb=a===0?'C\u207A':'C\u207B';
-var p=pr(at[0],at[1],at[2],c);
-if(!p[2])continue;
-cx.beginPath();cx.arc(p[0],p[1],8,0,2*Math.PI);
-cx.fillStyle='#ea580c';cx.fill();cx.strokeStyle='#fdba74';cx.lineWidth=2;cx.stroke();
-cx.fillStyle='#ea580c';cx.textAlign='left';cx.font='italic bold 18px '+PC.MF;var _cx=p[0]-10;cx.fillText('C',_cx,p[1]-14);
-_cx+=cx.measureText('C').width+1;cx.font='bold 13px '+PC.MF;cx.fillText(a===0?'+':'\u2212',_cx,p[1]-22);cx.textAlign='center';}
-
-// Axis labels — clip
-cx.fillStyle='#94a3b8';cx.font='italic 18px '+PC.MF;cx.textAlign='center';
-var al=[[17,0,2,'x'],[0,17,2,'y'],[-15,-15,40,'z']];
-for(var i=0;i<3;i++){var p=pr(al[i][0],al[i][1],al[i][2],c);if(p[2])cx.fillText(al[i][3],p[0],p[1]);}
+function buildTraj(){
+  SP.clear(gTraj);SP.clear(gUnc);
+  SP.threads(V,[[fTraj,PC.CTRL,gTraj],[uTraj,PC.UNCTRL,gUnc]]);
+  const n=cPts?cPts.length/6:0;if(!n)return;
+  const pos=new Float32Array(3*n),seg=[];
+  for(let i=0;i<n;i++){pos[3*i]=cPts[6*i+4];pos[3*i+1]=cPts[6*i+5];pos[3*i+2]=ZS;seg.push(cPts[6*i],cPts[6*i+1],ZS,cPts[6*i+4],cPts[6*i+5],ZS);}
+  SP.corrections(V,gTraj,seg,pos);
 }
-
-// =========================================================================
-//  ORBIT CONTROLS
-// =========================================================================
-function setupOrbit(){
-var c=$('c2'),dr=false,lx,ly,pinching=false,pinchD0=0,midX0=0,midY0=0;
-var cRect=function(){return c.getBoundingClientRect();};
-function dn(x,y){dr=true;lx=x;ly=y;}
-function mv(x,y){if(!dr)return;az+=(x-lx)*.007;el=Math.max(-1.5,Math.min(1.5,el-(y-ly)*.007));lx=x;ly=y;draw3D();}
-function up(){dr=false;pinching=false;}
-function tDist(e){var t=e.touches,dx=t[0].clientX-t[1].clientX,dy=t[0].clientY-t[1].clientY;return Math.sqrt(dx*dx+dy*dy);}
-function tMid(e){var t=e.touches;return[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];}
-// Pan: shift orbit target in camera's screen-aligned plane
-function panScr(sdx,sdy){
-  var f=cW(c)*0.95,s=vD/f;
-  var vx=sdx*s, vy=-sdy*s;
-  var w=v2w(vx,vy);
-  tx-=w[0];ty-=w[1];tz-=w[2];
+function buildSad(){
+  gSad.visible=showSad;if(!SAD||gSad.children.length)return;
+  const n=SAD.length/2,pos=new Float32Array(3*n);for(let i=0;i<n;i++){pos[3*i]=SAD[2*i];pos[3*i+1]=SAD[2*i+1];pos[3*i+2]=ZS;}
+  SP.saddle(V,gSad,pos);
 }
-// Zoom towards screen point: shift target towards world point under (mx,my)
-function zoomScr(mx,my,nv){
-  var f=cW(c)*0.95;
-  var vx=(mx-cW(c)/2)*vD/f, vy=-(my-cH(c)/2)*vD/f;
-  var w=v2w(vx,vy);
-  var frac=1-nv/vD;
-  tx+=w[0]*frac; ty+=w[1]*frac; tz+=w[2]*frac;
-  vD=nv;
+// On the canvas over the scene, always in sight: the two fixed points and the names of the axes, which go outside the
+// box: x and y beside the edges of its floor that are seen lowest, z beside the edge seen leftmost
+function names(cx,v){
+  if(!gTraj)return;
+  const big=!PC.isMobile(),halo='rgba(253,253,254,.9)',bx=v.X(0,0),by=v.Y(0,0,20);
+  cx.textBaseline='alphabetic';
+  for(let a=0;a<2;a++){const at=a===0?Cp:Cm,x=v.X(at[0],at[1]),y=v.Y(at[0],at[1],at[2]);
+    cx.beginPath();cx.arc(x,y,8,0,2*Math.PI);cx.fillStyle='#ea580c';cx.fill();cx.strokeStyle='#fdba74';cx.lineWidth=2;cx.stroke();
+    cx.fillStyle='#ea580c';cx.strokeStyle=halo;cx.lineWidth=4;cx.lineJoin='round';cx.textAlign='left';
+    const sign=a===0?'+':'−';let tx=x-10;cx.font='italic bold 18px '+PC.MF;const w=cx.measureText('C').width+1;
+    cx.strokeText('C',tx,y-14);cx.font='bold 13px '+PC.MF;cx.strokeText(sign,tx+w,y-22);cx.fillText(sign,tx+w,y-22);
+    cx.font='italic bold 18px '+PC.MF;cx.fillText('C',tx,y-14);}
+  cx.fillStyle='#566172';cx.textAlign='center';cx.textBaseline='middle';cx.font='italic '+(big?20:17)+'px '+PC.MF;
+  const name=(x3,y3,z3,t)=>{let x=v.X(x3,y3),y=v.Y(x3,y3,z3);const dx=x-bx,dy=y-by,n=Math.hypot(dx,dy)||1,k=big?17:14;x+=dx/n*k;y+=dy/n*k;cx.strokeText(t,x,y);cx.fillText(t,x,y);};
+  const above=v.se>=0;
+  name(9,(v.ca>0)===above?-15:15,2,'x');name((v.sa>0)===above?-15:15,9,2,'y');
+  let le=null;for(const x of[-15,15])for(const y of[-15,15]){const X=v.X(x,y);if(!le||X<le[0])le=[X,x,y];}
+  name(le[1],le[2],33,'z');
 }
-c.onmousedown=function(e){dn(e.clientX,e.clientY);};
-window.addEventListener('mousemove',function(e){mv(e.clientX,e.clientY);});
-window.addEventListener('mouseup',up);
-c.addEventListener('touchstart',function(e){e.preventDefault();
-if(e.touches.length===2){pinching=true;dr=false;pinchD0=tDist(e);var m=tMid(e);midX0=m[0];midY0=m[1];}
-else if(e.touches.length===1&&!pinching){var t=e.touches[0];dn(t.clientX,t.clientY);}},{passive:false});
-c.addEventListener('touchmove',function(e){e.preventDefault();
-if(e.touches.length===2&&pinching){
-var d=tDist(e);var scale=d/pinchD0;
-var m=tMid(e);var rc=cRect();
-var mx=((midX0+m[0])/2)-rc.left, my=((midY0+m[1])/2)-rc.top;
-zoomScr(mx,my,Math.max(0.5,vD/scale));
-panScr(m[0]-midX0,m[1]-midY0);
-pinchD0=d;midX0=m[0];midY0=m[1];
-draw3D();}
-else if(e.touches.length===1&&!pinching){var t=e.touches[0];mv(t.clientX,t.clientY);}},{passive:false});
-c.addEventListener('touchend',function(e){e.preventDefault();
-if(e.touches.length<2)pinching=false;if(e.touches.length===0)up();},{passive:false});
-c.addEventListener('wheel',function(e){e.preventDefault();
-var rc=cRect();var mx=e.clientX-rc.left,my=e.clientY-rc.top;
-var f=e.deltaY>0?1.06:1/1.06;
-zoomScr(mx,my,Math.max(0.5,vD*f));
-draw3D();},{passive:false});
+// the picture in space with what is on screen: the safe set on the plane, the trajectories and the saddle
+function space(){
+  if(three===2&&SS){buildPlane();buildTraj();buildSad();}
+  V.draw();
+}
+// asks for three.js, which draws that picture. Called again when the view is opened
+function load3(){
+  if(three)return;three=1;fail3='';
+  PC.loadScript(PC.THREE_URL).then(()=>{if(V.gl()){three=2;buildBox();}else three=3;notes();space();})
+    .catch(()=>{three=0;fail3='The 3D view could not be loaded. Check the connection and open this view again.';notes();});
 }
 
 // ------------------------------ view and guide ------------------------------
-$('reset').addEventListener('click',function(){az=-40*Math.PI/180;el=25*Math.PI/180;vD=55;tx=0;ty=0;tz=19;if(fTraj)draw3D();});
+$('reset').addEventListener('click',V.reset);
 // ------------------------------ safety function ------------------------------
 // The surface shows the safety function at the grid points, as the stored safe sets give it (PU, made in useSets)
 function psig(v,n){return +v.toPrecision(n);}
@@ -6074,11 +6123,11 @@ ${G.eq("q","P")}
 <p>${G.bounds("q","P")} Both act on the plane. Between two crossings the system evolves on its own. Both bounds move with sliders. ${xi} takes ${XIS.length} values, from ${XIS[0]} to ${XIS[XIS.length-1]}. For each of them ${u} goes, in steps of about 3.5 % (7 % for the largest values), from the lowest bound with a safe set to the first one at which every point of ${g("Q","Q")} is safe${SS?': from '+fmt(SS.lev[0])+' to '+fmt(SS.lev[SS.K-1])+' for '+g("\\xi_0="+XI0,"ξ₀ = "+XI0):''}.</p>
 <h3>What is drawn and how it was obtained</h3>
 ${pView==='U'?'<p><b>Safe set view.</b> ':'<p><b>'+L+'.</b> '}The region ${g("Q","Q")}, the square ${g("[-3,3]\\times[-3,3]")} of the section, with the safe set of the ${xi} and ${u} of the sliders in <b>blue</b>. It contains the crossing points from which the trajectory can be kept away from ${Cp} and ${Cm} forever. The safe sets were computed beforehand on a grid of ${n} × ${n} points. First the map ${g("P","P")}: from each grid point the Lorenz equations are integrated until the next crossing. Then, for each ${xi} and each ${u} of the sliders, the safe set, with the Sculpting Algorithm: ${G.sculpt}. The discs show the size of ${xi} and ${u}.</p>
-${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, 100 crossings long, in <b>amber</b>, integrated here. It starts at a point of the safe set and flies freely between crossings. At each crossing it receives the disturbance and the control, which takes it to the nearest point of the safe set: the short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
+${pView==='U'?puGuide():''}<p><b>${R}.</b> A controlled trajectory in phase space, 100 crossings long, in <b>amber</b>, integrated here. It starts at a point of the safe set, which is drawn in <b>blue</b> on the plane, and flies freely between crossings. At each crossing it receives the disturbance and the control, which takes it to the nearest point of the safe set: the short red segments on the plane are those corrections, and zooming in shows them as small jumps. The <b>red points</b>, in both pictures, are where the trajectory leaves the section after each correction, always inside the blue set.</p>
 <h3>Orbits</h3>
 <p><b>Controlled</b> starts a new controlled trajectory at a random point of the safe set. <b>Uncontrolled</b> draws, in <b>black</b>, a trajectory that starts at the same point and receives disturbances of the same kind, but no control: sooner or later it stops coming back to the section and spirals into ${Cp} or ${Cm}. On the section, its crossing points are joined by arrows. Each press draws another one from the same point. <b>Chaotic saddle</b> shows, in <b>green</b>, the points of ${g("Q","Q")} whose trajectory stays in ${g("Q","Q")} with no disturbance and no control: the set that an uncontrolled trajectory follows for a while before it escapes. It was computed beforehand: of 260,000 points of ${g("Q","Q")} taken at random, those that stay in ${g("Q","Q")} for 20 returns, drawn where they are after the first 10${SAD?' ('+(SAD.length/2).toLocaleString('en-US')+' points)':''}. <b>Clear</b> removes the trajectories and the saddle.</p>
 <h3>What you can change</h3>
-<p>The view, <b>Safe set</b> or <b>Safety function</b>. The bounds ${xi} and ${u}, with their sliders. A new ${u} changes the safe set at once. A new ${xi} loads the safe sets computed for it, and ${u} stays as near to its value as they allow. In both cases the trajectories on screen are computed again. In the ${R.toLowerCase()} picture, drag to rotate and turn the wheel to zoom; <b>Reset view</b> returns to the start.</p>`};
+<p>The view, <b>Safe set</b> or <b>Safety function</b>. The bounds ${xi} and ${u}, with their sliders. A new ${u} changes the safe set at once. A new ${xi} loads the safe sets computed for it, and ${u} stays as near to its value as they allow. In both cases the trajectories on screen are computed again. In the ${R.toLowerCase()} picture, drag to turn, use the wheel or two fingers to zoom at the pointer, and drag with two fingers, or with Shift pressed, to move; <b>Reset view</b> returns to the start.</p>`};
 }
 function puGuide(){
   const g=PC.gt,G=PC.guideText,u=g("u_0","u₀");
@@ -6087,10 +6136,10 @@ ${G.recur("q").replace(/f\(/g,"P(")}
 <p>starting from ${g("U_0=0","U₀ = 0")}. Here it comes from the safe sets computed beforehand: its value at each grid point is the lowest ${u} of the slider whose safe set contains that point. Height and colour show ${g("\\log_{10}U","log10 U")}. The safe set for a bound ${u} is the region ${g("\\{U\\le u_0\\}","{U ≤ u₀}")}, the part of the surface below the grey plane, so one surface holds the safe sets of every ${u}. That of the ${u} of the panel is drawn in <b>blue</b> on the plane, fainter where the surface hides it (<b>Hide safe set</b> removes it). Its lowest value${PU?", here "+g("\\min U="+psig(PU.umin,3),"min U = "+psig(PU.umin,3))+",":""} is the smallest control bound for which a safe set exists. ${g("U","U")} depends on ${g("\\xi_0","ξ₀")} but not on ${u}: a new ${u} only moves the plane. <b>Top view</b> shows the surface from above.</p>`;
 }
 
-function _refresh(){setupC();if(SS){drawSS();draw3D();}if(pView==='U'){puShow();PC.surf.resize();}}
+function _refresh(){setupC();V.size();if(SS)drawSS();if(three===2&&SS)buildPlane();V.now();if(pView==='U'){puShow();PC.surf.resize();}}
 PC.register("poincare",{
   guide:guideP,
-  init(){setupC();setupOrbit();
+  init(){setupC();
     // The two sliders. The disturbance bound: its safe sets are asked for a moment after the slider stops. The control
     // bound: the pictures are made once per frame, for the last place of the slider.
     $('xi').max=XIS.length-1;$('xi').value=xiK;$('xiv').textContent=String(XIS[xiK]);
@@ -6105,7 +6154,7 @@ PC.register("poincare",{
     $('map').addEventListener('change',e=>{const v=e.target.value;e.target.value='lorenz_p';if(v==='lorenz_p')return;
       if(v==='mccann_p'){PC.go('mccann');return;}
       PC.go('2d');const sel=document.getElementById('d2-mapSelect');sel.value=v;sel.dispatchEvent(new Event('change'));});},
-  show(){loadSets();_refresh();},resize(){_refresh();},redraw(){_refresh();}
+  show(){load3();loadSets();_refresh();},resize(){_refresh();},redraw(){_refresh();}
 });
 })();
 </script>
@@ -6284,87 +6333,16 @@ function runUnc(){
   unc={segs,pts};
 }
 
-// ------------------------------ a picture in space (parallel projection) ------------------------------
-// The view turns about the point t. On the screen, right = (ca,-sa,0) and up = (sa se, ca se, ce); the viewer
-// looks along (sa ce, ca ce, -se). The scene is drawn with three.js on a canvas of its own, under the canvas
-// of the view, which takes the pointer and carries the names and numbers.
-function View(id,o){
-  const c=$(id),host=c.parentElement;
-  const v={c,o,az:o.az,el:o.el,zm:1,t:o.t.slice(),W:120,H:120,d:1,R:null,scene:null,cam:null,raf:0,res:{value:null},px:{value:1},dot:{value:1},sad:{value:1}};
-  v.trig=()=>{v.ca=Math.cos(v.az);v.sa=Math.sin(v.az);v.ce=Math.cos(v.el);v.se=Math.sin(v.el);
-    const f=o.fit,m=PC.isMobile()?.8:1;v.s=v.zm*Math.max(20,Math.min((v.W-m*f[2])/f[0],(v.H-m*f[3])/f[1]));};   // at zm = 1 the scene and its names fit
-  v.X=(x,y)=>v.W/2+v.s*((x-v.t[0])*v.ca-(y-v.t[1])*v.sa);
-  v.Y=(x,y,z)=>v.H/2-v.s*((z-v.t[2])*v.ce+((x-v.t[0])*v.sa+(y-v.t[1])*v.ca)*v.se);
-  const toSpace=(vx,vy)=>[vx*v.ca+vy*v.sa*v.se,-vx*v.sa+vy*v.ca*v.se,vy*v.ce];           // a displacement on the screen, in units of the scene
-  v.size=()=>{
-    const pad=PC.isMobile()?8:12,W=Math.max(120,host.clientWidth-pad),H=Math.max(120,host.clientHeight-pad),d=window.devicePixelRatio||1;
-    v.W=W;v.H=H;v.d=d;c.style.width=W+'px';c.style.height=H+'px';c.width=Math.round(W*d);c.height=Math.round(H*d);
-    if(!v.R)return;
-    const pr=Math.min(d,2),g=v.R.domElement;v.R.setPixelRatio(pr);v.R.setSize(W,H,false);
-    g.style.cssText='position:absolute;left:'+c.offsetLeft+'px;top:'+c.offsetTop+'px;width:'+W+'px;height:'+H+'px';
-    g.className=c.className;
-    v.res.value.set(W*pr/2,H*pr/2);v.px.value=(PC.isMobile()?1.2:1.5)*pr;v.dot.value=3.6*pr;v.sad.value=2.2*pr;       // threads as wide as in the 3D systems
-  };
-  v.gl=()=>{
-    try{v.R=new THREE.WebGLRenderer({antialias:true});}catch(e){v.R=null;return false;}
-    v.R.setClearColor(0xfdfdfe,1);v.R.domElement.style.position='absolute';v.R.domElement.className=c.className;host.insertBefore(v.R.domElement,c);
-    v.scene=new THREE.Scene();v.cam=new THREE.OrthographicCamera(-1,1,1,-1,1,19);v.cam.matrixAutoUpdate=false;
-    v.res.value=new THREE.Vector2(1,1);v.size();return true;
-  };
-  v.draw=()=>{if(!v.raf)v.raf=requestAnimationFrame(()=>{v.raf=0;v.now();});};
-  v.now=()=>{
-    if(!$('root').classList.contains('on')||(o.on&&!o.on()))return;
-    v.trig();const cx=c.getContext('2d');cx.setTransform(v.d,0,0,v.d,0,0);cx.clearRect(0,0,v.W,v.H);
-    if(!v.R)return;
-    const gx=v.sa*v.ce,gy=v.ca*v.ce,gz=-v.se,k=v.cam,hw=v.W/(2*v.s),hh=v.H/(2*v.s);     // the camera, 10 units before the point t
-    k.matrix.set(v.ca,v.sa*v.se,-gx,v.t[0]-10*gx, -v.sa,v.ca*v.se,-gy,v.t[1]-10*gy, 0,v.ce,-gz,v.t[2]-10*gz, 0,0,0,1);
-    k.left=-hw;k.right=hw;k.top=hh;k.bottom=-hh;k.updateProjectionMatrix();k.matrixWorldNeedsUpdate=true;
-    v.R.render(v.scene,k);if(o.labels)o.labels(cx,v);
-  };
-  v.reset=()=>{v.az=o.az;v.el=o.el;v.zm=1;v.t=o.t.slice();v.draw();};
-  // turning, zooming at the pointer and moving
-  let dr=0,lx=0,ly=0,pinching=false,pinchD0=0,midX0=0,midY0=0;
-  const pan=(dx,dy)=>{v.trig();const w=toSpace(dx/v.s,-dy/v.s);v.t[0]-=w[0];v.t[1]-=w[1];v.t[2]-=w[2];};   // the point under the pointer follows it
-  const zoom=(mx,my,nz)=>{nz=Math.max(.2,Math.min(400,nz));v.trig();                                         // towards the point under the pointer
-    const w=toSpace((mx-v.W/2)/v.s,-(my-v.H/2)/v.s),f=1-v.zm/nz;v.t[0]+=w[0]*f;v.t[1]+=w[1]*f;v.t[2]+=w[2]*f;v.zm=nz;};
-  const mv=(x,y)=>{if(!dr)return;const dx=x-lx,dy=y-ly;lx=x;ly=y;
-    if(dr===2)pan(dx,dy);else{v.az+=dx*.007;v.el=Math.max(o.elMin,Math.min(1.5,v.el+dy*.007));}v.draw();};
-  c.addEventListener('mousedown',e=>{dr=e.button===2||e.shiftKey?2:1;lx=e.clientX;ly=e.clientY;e.preventDefault();});
-  c.addEventListener('contextmenu',e=>e.preventDefault());
-  c.addEventListener('dblclick',v.reset);
-  window.addEventListener('mousemove',e=>mv(e.clientX,e.clientY));
-  window.addEventListener('mouseup',()=>{dr=0;});
-  c.addEventListener('wheel',e=>{e.preventDefault();const rc=c.getBoundingClientRect();
-    const f=e.ctrlKey?Math.exp(Math.max(-40,Math.min(40,e.deltaY))*0.012):1+Math.max(-3,Math.min(3,e.deltaY*0.01))*0.04;
-    zoom(e.clientX-rc.left,e.clientY-rc.top,v.zm/f);v.draw();},{passive:false});
-  // touch: one finger turns, two fingers zoom at the fingers and move
-  const tDist=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-  const tMid=e=>[(e.touches[0].clientX+e.touches[1].clientX)/2,(e.touches[0].clientY+e.touches[1].clientY)/2];
-  c.addEventListener('touchstart',e=>{e.preventDefault();
-    if(e.touches.length===2){pinching=true;dr=0;pinchD0=tDist(e);const m=tMid(e);midX0=m[0];midY0=m[1];}
-    else if(e.touches.length===1&&!pinching){dr=1;lx=e.touches[0].clientX;ly=e.touches[0].clientY;}},{passive:false});
-  c.addEventListener('touchmove',e=>{e.preventDefault();
-    if(e.touches.length===2&&pinching){const d=tDist(e),m=tMid(e),rc=c.getBoundingClientRect();
-      if(pinchD0>0&&d>0)zoom(m[0]-rc.left,m[1]-rc.top,v.zm*d/pinchD0);
-      pan(m[0]-midX0,m[1]-midY0);pinchD0=d;midX0=m[0];midY0=m[1];v.draw();}
-    else if(e.touches.length===1&&!pinching)mv(e.touches[0].clientX,e.touches[0].clientY);},{passive:false});
-  c.addEventListener('touchend',e=>{e.preventDefault();if(e.touches.length<2)pinching=false;if(e.touches.length===0)dr=0;
-    else if(e.touches.length===1){dr=1;lx=e.touches[0].clientX;ly=e.touches[0].clientY;}},{passive:false});
-  return v;
-}
+// ------------------------------ the pictures in space ------------------------------
+// The view (which turns, zooms and moves), the lines, the plane with the safe set, the dots and the threads are those
+// of PC.space, shared with the Lorenz view.
+const SP=PC.space,{lines,quad,clear,dots}=SP,View=(id,o)=>SP.View($(id),Object.assign({root:$('root')},o));
 const D2R=Math.PI/180;
 // first views: the surface as in the figure of the paper it comes from, and the trajectory with the plane seen from one side.
 // fit: width and height of the scene in that view, in its units, and the room in pixels that its names and numbers take
 const VS=View('c1',{az:-25*D2R,el:29*D2R,t:[.5,YM/2,.53+FL/2],fit:[1.43,1.76-.87*FL,150,122],elMin:.03,labels:labelsS,on:()=>view==='U'});
 const VT=View('c2',{az:-132*D2R,el:19*D2R,t:[.5,.35,.79],fit:[1.04,.94,70,64],elMin:-1.5,labels:labelsT});
-const lines=(pts,color,opacity)=>new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(pts),3)),
-  new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity,depthWrite:opacity>=1}));
 const rect=(x0,x1,y0,y1,z)=>[x0,y0,z,x1,y0,z, x1,y0,z,x1,y1,z, x1,y1,z,x0,y1,z, x0,y1,z,x0,y0,z];
-function quad(p){
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(p),3));
-  g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array([0,0,1,0,1,1,0,1]),2));g.setIndex([0,1,2,0,2,3]);return g;
-}
-function clear(g){while(g.children.length){const m=g.children[0];g.remove(m);m.geometry.dispose();m.material.dispose();}}
 
 // ------------------------------ the safe set on the section ------------------------------
 // The safe set of the bound of the slider, in blue, on the part of Q that is on screen: a window centred at (W2.c, W2.p)
@@ -6515,7 +6493,6 @@ void main(){
   else if(glass>.5)a=mix(veil<.99?.42:.74,1.,smoothstep(0.,.2,vZ-top));
   gl_FragColor=vec4(pal(h)*lit,a);
 }`;
-const LAM_VS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 // a safe set is blue or nothing: the part of each pixel that it covers decides how many of its samples are painted
 const LAM_FS=`uniform sampler2D map;uniform float soft;varying vec2 vUv;
 void main(){float a=texture2D(map,vUv).r;if(a<mix(.5,.03,soft))discard;gl_FragColor=vec4(.098,.337,.651,a);}`;
@@ -6582,7 +6559,7 @@ function buildSurface(){
 function buildCut(){
   const v=VS,gl=v.R.getContext(),soft=gl.getParameter(gl.SAMPLES)>1?1:0;
   const x0=-HG/2/(QC1-QC0),x1=(SS.NC-.5)*HG/(QC1-QC0),y0=x0,y1=(SS.NP-.5)*HG/(QC1-QC0);
-  mCut=new THREE.Mesh(quad([x0,y0,0,x1,y0,0,x1,y1,0,x0,y1,0]),new THREE.ShaderMaterial({vertexShader:LAM_VS,fragmentShader:LAM_FS,side:THREE.DoubleSide,
+  mCut=new THREE.Mesh(quad([x0,y0,0,x1,y0,0,x1,y1,0,x0,y1,0]),new THREE.ShaderMaterial({vertexShader:SP.UV_VS,fragmentShader:LAM_FS,side:THREE.DoubleSide,
     stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp,uniforms:{map:{value:covTex(v)},soft:{value:soft}}}));
   if(soft){mCut.onBeforeRender=r=>{const g=r.getContext();g.enable(g.SAMPLE_ALPHA_TO_COVERAGE);};mCut.onAfterRender=r=>{const g=r.getContext();g.disable(g.SAMPLE_ALPHA_TO_COVERAGE);};}
   mCut.frustumCulled=false;gLam.add(mCut);
@@ -6613,9 +6590,9 @@ function buildDotsS(){
     if(seg.length){const sg=lines(seg,0x000000,.5);sg.renderOrder=.6;gDotS.add(sg);}
     gDotS.add(dots(pos,[.067,.067,.067],v.dot,.7,true));}
   if(ctrl){const n=ctrl.length/6,pos=new Float32Array(3*n);for(let i=0;i<n;i++)put(pos,i,ctrl[6*i+4],ctrl[6*i+5]);
-    gDotS.add(dots(pos,[.863,.149,.149],v.dot,.7,true));}
+    gDotS.add(dots(pos,SP.RED,v.dot,.7,true));}
   if(showSad&&SAD){const n=SAD.length/2,pos=new Float32Array(3*n);for(let i=0;i<n;i++)put(pos,i,SAD[2*i],SAD[2*i+1]);
-    gDotS.add(dots(pos,[.07,.59,.31],v.sad,.8,true));}
+    gDotS.add(dots(pos,SP.GREEN,v.sad,.8,true));}
 }
 // numbers and names of the three axes: C and P along the edges of the base on the side of the viewer, U on the
 // vertical edge seen leftmost (in units of 0.001), with the bound of the slider in blue, at the height of the cut
@@ -6679,20 +6656,8 @@ function labelsS(cx,v){
 }
 
 // ------------------------------ the controlled trajectory in phase space ------------------------------
-// The plane R = 0.5 with the safe set of the bound of the slider on it. It is drawn after the trajectory: the part of the
-// trajectory behind the plane is seen through it, veiled, and the part in front is clean.
-const PLANE_FS=`uniform sampler2D map;varying vec2 vUv;
-void main(){float a=texture2D(map,vUv).r*.92;gl_FragColor=vec4(mix(vec3(.96,.97,.988),vec3(.2,.4,.733),a),a+.72*(1.-a));}`;
-// small round dots on the plane, a hair in front of it: in red, where the trajectory leaves the plane after each
-// correction; in green, the chaotic saddle. On the surface (solid = true) they are drawn before the glass, and keep
-// their place in depth so that a wall behind them does not cover them
-const DOT_VS=`uniform float px;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z-=.0007;gl_PointSize=px;}`;
-const DOT_FS=`uniform vec3 col;void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;gl_FragColor=vec4(col,1.-smoothstep(.6,1.,r));}`;
-function dots(pos,col,px,order,solid){
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  const d=new THREE.Points(g,new THREE.ShaderMaterial({vertexShader:DOT_VS,fragmentShader:DOT_FS,transparent:true,depthWrite:!!solid,uniforms:{px,col:{value:new THREE.Vector3(col[0],col[1],col[2])}}}));
-  d.renderOrder=order;d.frustumCulled=false;return d;
-}
+// The plane R = 0.5 with the safe set of the bound of the slider on it, the trajectories as threads, the controlled
+// one in amber and the uncontrolled one in black, the corrections in red and the chaotic saddle in green
 let gTraj=null,gUnc=null,gSad=null,mPlane=null;
 function buildBox(){
   const v=VT,pts=[];
@@ -6705,31 +6670,20 @@ function buildBox(){
 }
 function buildPlane(){
   const c0=QC0-HG/2,c1=QC0+(SS.NC-.5)*HG,p0=QP0-HG/2,p1=QP0+(SS.NP-.5)*HG;
-  mPlane=new THREE.Mesh(quad([RS,c0,p0,RS,c1,p0,RS,c1,p1,RS,c0,p1]),new THREE.ShaderMaterial({vertexShader:LAM_VS,fragmentShader:PLANE_FS,side:THREE.DoubleSide,
-    transparent:true,depthWrite:false,uniforms:{map:{value:covTex(VT)}}}));
-  mPlane.renderOrder=1;VT.scene.add(mPlane);
+  mPlane=SP.plane([RS,c0,p0,RS,c1,p0,RS,c1,p1,RS,c0,p1],covTex(VT));VT.scene.add(mPlane);
 }
-// The trajectories, as the threads of the 3D systems, the controlled one in amber and the uncontrolled one in
-// black: one thread for each flight between two crossings, so that every flight starts and ends exactly on its
-// points of the plane. All are shaded as one body.
 function buildTraj(){
   const v=VT;if(!gTraj)return;clear(gTraj);clear(gUnc);
-  const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9],ms=[];
-  const add=(segs,color,group)=>{for(const seg of segs){for(let i=0;i<seg.length;i++){const k=i%3,x=seg[i];if(x<lo[k])lo[k]=x;if(x>hi[k])hi[k]=x;}
-    const m=PC.threadMesh(seg,color,v.res,v.px);if(m){ms.push(m);group.add(m);}}};
-  if(traj)add(traj,PC.CTRL,gTraj);
-  if(unc)add(unc.segs,PC.UNCTRL,gUnc);
-  const rad=Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/2||1;
-  ms.forEach(m=>{const u=m.material.uniforms;u.ctr.value.set((lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2);u.rad.value=rad;});
+  SP.threads(v,[[traj,PC.CTRL,gTraj],[unc&&unc.segs,PC.UNCTRL,gUnc]]);
   const n=ctrl?ctrl.length/6:0;if(!n)return;
   const pos=new Float32Array(3*n),seg=[];
   for(let i=0;i<n;i++){pos[3*i]=RS;pos[3*i+1]=ctrl[6*i+4];pos[3*i+2]=ctrl[6*i+5];seg.push(RS,ctrl[6*i],ctrl[6*i+1],RS,ctrl[6*i+4],ctrl[6*i+5]);}
-  const sg=lines(seg,0xdc2626,.9);sg.renderOrder=3;gTraj.add(sg);gTraj.add(dots(pos,[.863,.149,.149],v.dot,4));
+  SP.corrections(v,gTraj,seg,pos);
 }
 function buildSad(){
   if(!gSad||!SAD||gSad.children.length)return;
   const n=SAD.length/2,pos=new Float32Array(3*n);for(let i=0;i<n;i++){pos[3*i]=RS;pos[3*i+1]=SAD[2*i];pos[3*i+2]=SAD[2*i+1];}
-  gSad.add(dots(pos,[.07,.59,.31],VT.sad,5));
+  SP.saddle(VT,gSad,pos);
 }
 // names of the axes, beside the edges of the box nearest to the viewer (P beside the edge seen leftmost), the name
 // of the plane, and the discs of radius xi0 and u0 at the scale of the picture
