@@ -603,7 +603,7 @@ body.guide-push #guide{box-shadow:none}
 #m3-c0,#m3-c1,#m3-c2,#p3-c2{position:relative;z-index:1;cursor:grab;touch-action:none}
 #m3-c0:active,#m3-c1:active{cursor:grabbing}
 :is(#p3-root,#m3-root) .ov{z-index:2;padding:0 14px;text-align:center}
-#m3-root .m3-ctl{top:8px;left:8px;right:auto;bottom:auto}
+#m3-root .m3-ctl{top:8px;left:8px;right:auto;bottom:auto;display:flex;gap:8px;align-items:center}
 #m3-root .m3-ctl .seg{background:rgba(238,241,245,.96);box-shadow:0 1px 3px rgba(28,36,48,.14)}
 #m3-root .m3-ctl .seg button{height:30px;font-size:14.5px;padding:0 12px}
 /* the box of the bounds, as in the 2D maps: each bound with its slider, side by side on a large screen */
@@ -943,7 +943,7 @@ body.guide-push #guide{box-shadow:none}
       <div class="pn">
         <div class="ph"><span class="pt"><span id="m3-ttl">Safe set</span> on the Poincaré section <span class="nw" data-tex="R=0.5">R = 0.5</span></span><span class="pi" id="m3-si"></span><button id="m3-reset1" class="btn">Reset view</button></div>
         <div class="cw"><canvas id="m3-c0" class="m3-s"></canvas><canvas id="m3-c1" class="m3-u"></canvas>
-          <div class="plot-ctl m3-ctl m3-u"><div class="seg" id="m3-cutSeg" role="tablist" aria-label="Safe set on the surface"><button data-cuts="1" class="on">Show safe set</button><button data-cuts="0">Only U</button></div></div>
+          <div class="plot-ctl m3-ctl m3-u"><button id="m3-top1" class="btn">Top view</button><div class="seg" id="m3-cutSeg" role="tablist" aria-label="Safe set on the surface"><button data-cuts="1" class="on">Show safe set</button><button data-cuts="0">Only U</button></div></div>
           <div class="ov" id="m3-o1">Loading the safe sets</div></div>
       </div>
       <div class="pn">
@@ -5791,13 +5791,18 @@ function View(c,o){
     v.R.render(v.scene,k);if(o.labels)o.labels(cx,v);
   };
   v.reset=()=>{v.az=o.az;v.el=o.el;v.zm=1;v.t=o.t.slice();v.draw();};
+  // seen from straight above, with the first axis to the right and the second one upwards. o.top, if given: the
+  // centre of the floor, its width and height in units of the scene and the room in pixels that its names take; the
+  // floor is then made as large as it fits
+  v.top=()=>{v.az=0;v.el=Math.PI/2;v.zm=1;const T=o.top;v.t=T?T.t.slice():o.t.slice();
+    if(T){v.trig();const m=PC.isMobile()?.8:1;v.zm=Math.max(.2,Math.min((v.W-m*T.pad[0])/T.w,(v.H-m*T.pad[1])/T.h)/v.s);}v.draw();};
   // turning, zooming at the pointer and moving
   let dr=0,lx=0,ly=0,pinching=false,pinchD0=0,midX0=0,midY0=0;
   const pan=(dx,dy)=>{v.trig();const w=toSpace(dx/v.s,-dy/v.s);v.t[0]-=w[0];v.t[1]-=w[1];v.t[2]-=w[2];};   // the point under the pointer follows it
   const zoom=(mx,my,nz)=>{nz=Math.max(.2,Math.min(400,nz));v.trig();                                         // towards the point under the pointer
     const w=toSpace((mx-v.W/2)/v.s,-(my-v.H/2)/v.s),f=1-v.zm/nz;v.t[0]+=w[0]*f;v.t[1]+=w[1]*f;v.t[2]+=w[2]*f;v.zm=nz;};
   const mv=(x,y)=>{if(!dr)return;const dx=x-lx,dy=y-ly;lx=x;ly=y;
-    if(dr===2)pan(dx,dy);else{v.az+=dx*.007;v.el=Math.max(o.elMin,Math.min(1.5,v.el+dy*.007));}v.draw();};
+    if(dr===2)pan(dx,dy);else{v.az+=dx*.007;v.el=Math.max(o.elMin,Math.min(Math.PI/2,v.el+dy*.007));}v.draw();};   // up to the view from straight above
   c.addEventListener('mousedown',e=>{dr=e.button===2||e.shiftKey?2:1;lx=e.clientX;ly=e.clientY;e.preventDefault();});
   c.addEventListener('contextmenu',e=>e.preventDefault());
   c.addEventListener('dblclick',v.reset);
@@ -6173,7 +6178,7 @@ cx.restore();
 const SP=PC.space,D2R=Math.PI/180;
 var three=0,fail3='',gTraj=null,gUnc=null,gSad=null,mPlane=null;   // three: three.js not loaded (0), loading (1), ready (2), no WebGL (3)
 // first view: the box seen from a little below the plane, as large as it fits with its names
-const V=SP.View($('c2'),{root:$('root'),az:-40*D2R,el:-25*D2R,t:[0,0,20],fit:[42.3,50.5,34,40],elMin:-1.5,dist:100,smin:2,labels:names});
+const V=SP.View($('c2'),{root:$('root'),az:-40*D2R,el:-25*D2R,t:[0,0,20],fit:[42.3,50.5,34,40],elMin:-Math.PI/2,dist:100,smin:2,labels:names});
 // a ball, lit from the upper left of the viewer
 const BALL_VS=`varying vec3 vN;void main(){vN=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 const BALL_FS=`varying vec3 vN;void main(){float d=max(dot(normalize(vN),normalize(vec3(-.5,.6,.62))),0.);
@@ -6502,8 +6507,8 @@ const SP=PC.space,{lines,quad,clear,dots}=SP,View=(id,o)=>SP.View($(id),Object.a
 const D2R=Math.PI/180;
 // first views: the surface as in the figure of the paper it comes from, and the trajectory with the plane seen from one side.
 // fit: width and height of the scene in that view, in its units, and the room in pixels that its names and numbers take
-const VS=View('c1',{az:-25*D2R,el:29*D2R,t:[.5,YM/2,.53+FL/2],fit:[1.43,1.76-.87*FL,150,122],elMin:.03,labels:labelsS,on:()=>view==='U'});
-const VT=View('c2',{az:-132*D2R,el:19*D2R,t:[.5,.35,.79],fit:[1.04,.94,70,64],elMin:-1.5,labels:labelsT});
+const VS=View('c1',{az:-25*D2R,el:29*D2R,t:[.5,YM/2,.53+FL/2],fit:[1.43,1.76-.87*FL,150,122],top:{t:[.5,YM/2,FL],w:1,h:YM,pad:[150,120]},elMin:.03,labels:labelsS,on:()=>view==='U'});
+const VT=View('c2',{az:-132*D2R,el:19*D2R,t:[.5,.35,.79],fit:[1.04,.94,70,64],elMin:-Math.PI/2,labels:labelsT});
 const rect=(x0,x1,y0,y1,z)=>[x0,y0,z,x1,y0,z, x1,y0,z,x1,y1,z, x1,y1,z,x0,y1,z, x0,y1,z,x0,y0,z];
 
 // ------------------------------ the safe set on the section ------------------------------
@@ -6769,7 +6774,9 @@ function labelsS(cx,v){
   let e=null;for(const q of[[0,0],[1,0],[1,YM],[0,YM]]){const x=v.X(q[0],q[1]);if(!e||x<e[0])e=[x,q[0],q[1]];}
   const b=P(e[1],e[2],FL),tp=P(e[1],e[2],ZS);
   cx.font=fs+'px '+PC.MF;
-  const taken=G.ticks.concat([[0,'0']]).map(t=>{const p=P(e[1],e[2],t[0]?zOf(t[0]):FL);return[p[0]-34-cx.measureText(t[1]).width,p[1]-fs*.7,p[0]+2,p[1]+fs*.7];});
+  // seen from straight above (or nearly) the vertical axis is not drawn: it would be a point
+  const vert=v.ce>.17;
+  const taken=!vert?[]:G.ticks.concat([[0,'0']]).map(t=>{const p=P(e[1],e[2],t[0]?zOf(t[0]):FL);return[p[0]-34-cx.measureText(t[1]).width,p[1]-fs*.7,p[0]+2,p[1]+fs*.7];});
   const hit=(b,from,to)=>taken.some((r,i)=>(i<from||i>=to)&&b[2]>r[0]&&b[0]<r[2]&&b[3]>r[1]&&b[1]<r[3]);
   const free=(x,y,hw)=>{const b=[x-hw,y-fs*.6,x+hw,y+fs*.6];if(hit(b,0,0))return false;taken.push(b);return true;};
   const yc=v.ca>0?0:YM,xp=v.sa<0?1:0;
@@ -6792,6 +6799,7 @@ function labelsS(cx,v){
   };
   axis([[0,'0.10'],[.5,'0.35'],[1,'0.60']],x=>P(x,yc,FL),unit(P(.5,YM-yc,FL),P(.5,yc,FL)),unit(P(0,yc,FL),P(1,yc,FL)),['Consumer ','C']);
   axis([[0,'0.48'],[(.8-QP0)/(QC1-QC0),'0.80'],[YM,'1.10']],y=>P(xp,y,FL),unit(P(1-xp,YM/2,FL),P(xp,YM/2,FL)),unit(P(xp,0,FL),P(xp,YM,FL)),['Predator ','P']);
+  if(!vert){cx.textAlign='left';cx.textBaseline='alphabetic';return;}
   // the vertical axis, broken between 0 and min U, where the scale changes: two short slanted strokes across a gap
   const mb=P(e[1],e[2],FL/2),ux=tp[0]-b[0],uy=tp[1]-b[1],ul=Math.hypot(ux,uy)||1,dxu=ux/ul,dyu=uy/ul,gp=3.5,sl=6;
   cx.strokeStyle='#4f5b69';cx.lineWidth=1.4;cx.beginPath();cx.moveTo(b[0],b[1]);cx.lineTo(mb[0]-gp*dxu,mb[1]-gp*dyu);cx.moveTo(mb[0]+gp*dxu,mb[1]+gp*dyu);cx.lineTo(tp[0],tp[1]);
@@ -6967,7 +6975,7 @@ $('cutSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b
 function setOrb(on){$('root').classList.toggle('orb',on);$('orb').classList.toggle('on',on);$('orb').setAttribute('aria-pressed',on);$('orb').textContent=on?'Back to the section':'Controlled orbit in phase space';_refresh();}
 $('orb').addEventListener('click',()=>setOrb(!$('root').classList.contains('orb')));
 $('main').appendChild($('orb'));   // on a phone it sits at the top of the plot, where it is seen at once
-$('reset1').addEventListener('click',()=>{if(view==='U')VS.reset();else reset0();});$('reset').addEventListener('click',VT.reset);
+$('reset1').addEventListener('click',()=>{if(view==='U')VS.reset();else reset0();});$('top1').addEventListener('click',VS.top);$('reset').addEventListener('click',VT.reset);
 $('ctrlBtn').addEventListener('click',newCtrl);$('uncBtn').addEventListener('click',newUnc);
 $('sadBtn').addEventListener('click',()=>setSad(!showSad));$('clrBtn').addEventListener('click',clearOrbits);
 $('u0').addEventListener('input',e=>setLevel(+e.target.value));
