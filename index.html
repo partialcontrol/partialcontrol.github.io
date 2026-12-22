@@ -5409,7 +5409,8 @@ function applyLen(){
 }
 
 // ------------------------------ load and build ------------------------------
-function loadAndBuild(onDone){
+// Downloads and draws the sets, and then the trajectories that were on: the loading panel goes away when all that is there
+function loadAndBuild(){
   const seq=++loadSeq,cfg=MAP_CONFIG[currentMap];
   if(snapJob){snapJob.cancel();snapJob=null;}
   if(typeof Worker!=='undefined')meshSnapPool();   // the workers that will lay the asymptotic set on the safe one get ready meanwhile
@@ -5426,8 +5427,8 @@ function loadAndBuild(onDone){
     // the scene is shown when the asymptotic set is in it too, and not before a moment for the first frames
     return Promise.all([build(safeGeom,asymGeom,cfg),new Promise(r=>setTimeout(r,150))]).then(()=>{
       if(seq!==loadSeq)return;
-      $('loading').classList.add('done');
-      if(typeof onDone==='function')onDone();
+      if(vis.unctrl)recomputeU();
+      return Promise.resolve(vis.traj?loadControlledTrajectory():null).then(()=>{if(seq===loadSeq)$('loading').classList.add('done');});
     });
   }).catch(err=>{
     if(seq!==loadSeq)return;
@@ -5553,11 +5554,12 @@ function loadControlledTrajectory(){
   const dt=$('selDt').value,xu=$('selXU').value.split(',');
   // five precomputed trajectories per parameter set: pick a different one each time, skipping any that failed to load
   const pool=[0,1,2,3,4].filter(i=>i!==trajIdx&&!trajBad.has(i));
-  if(!pool.length){if(layers.traj.children.length===0){vis.traj=false;applyVis();}return;}
+  if(!pool.length){   // none could be loaded: the sets are shown if nothing else is on
+    if(layers.traj.children.length===0){vis.traj=false;if(!vis.safe&&!vis.asym&&!vis.unctrl)vis.safe=vis.asym=true;applyVis();}return;}
   const idx=pool[Math.floor(Math.random()*pool.length)];
   const url=cfg.trajURL(dt,xu,idx);
   trajLoading=true;
-  fetch(url).then(r=>{
+  return fetch(url).then(r=>{
     if(!r.ok)throw new Error('HTTP '+r.status);
     return r.arrayBuffer();
   }).then(compressed=>{
@@ -5566,8 +5568,8 @@ function loadControlledTrajectory(){
     writer.write(new Uint8Array(compressed));writer.close();
     return new Response(ds.readable).arrayBuffer();
   }).then(buf=>{
-    trajLoading=false;
     if(seq!==loadSeq||!cur)return;
+    trajLoading=false;
     // format: uint32 nPts, then float32[nPts*3]
     const nPts=new DataView(buf).getUint32(0,true);
     const coords=new Float32Array(buf,4,nPts*3);
@@ -5576,9 +5578,9 @@ function loadControlledTrajectory(){
     trajIdx=idx;vis.traj=true;applyVis();
   }).catch(err=>{
     console.warn('Trajectory '+idx+' could not be loaded:',err);
-    trajLoading=false;
     if(seq!==loadSeq||!cur)return;
-    trajBad.add(idx);loadControlledTrajectory();
+    trajLoading=false;
+    trajBad.add(idx);return loadControlledTrajectory();
   });
 }
 // ---- orbits of a map, computed here ----
@@ -5656,11 +5658,15 @@ function computeUncontrolled(){
 function recomputeU(){seed=Date.now()%2147483647;computeUncontrolled();}
 
 // ------------------------------ parameter and system changes ------------------------------
+// The new scene shows the same layers as the one before it, trajectories included (loadAndBuild draws new ones for it)
+function reload(){
+  trajIdx=-1;trajBad=new Set();trajLoading=false;
+  if(!Object.values(vis).some(v=>v)){vis.safe=vis.asym=true;applyVis();}   // never an empty scene
+  loadAndBuild();
+}
 function onParamChange(){
   if(!ready)return;
-  const hadTraj=vis.traj,hadUnctrl=vis.unctrl;
-  vis.traj=false;vis.unctrl=false;trajIdx=-1;trajBad=new Set();applyVis();
-  loadAndBuild(()=>{if(hadTraj)loadControlledTrajectory();if(hadUnctrl)recomputeU();});
+  reload();
   PC.refreshGuide();
 }
 function onMapChange(){
@@ -5669,10 +5675,9 @@ function onMapChange(){
   currentMap=newMap;
   const cfg=MAP_CONFIG[currentMap];
   populate(currentMap);panelInfo(currentMap);PC.refreshGuide();
-  vis.traj=false;vis.unctrl=false;trajIdx=-1;trajBad=new Set();applyVis();
   if(!ready)return;
   camAz=cfg.camAz;camEl=cfg.camEl;tgt.set(0,0,0);fitNext=true;cutVal.fill(100);cutAxis=0;syncCut();
-  loadAndBuild();
+  reload();
 }
 
 function boot(){
