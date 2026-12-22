@@ -963,6 +963,9 @@ body.guide-push #guide{box-shadow:none}
     <div id="t3-panel">
       <select id="t3-selMap" class="sel-title" aria-label="System">
         <option value="lorenz" selected>Lorenz system</option>
+        <option value="rossler">Rössler system</option>
+        <option value="halvorsen">Halvorsen system</option>
+        <option value="chua">Chua circuit</option>
         <option value="mccann">McCann-Yodzis model</option>
         <option value="henon3d">Delayed Hénon 3D map</option>
       </select>
@@ -1014,7 +1017,7 @@ body.guide-push #guide{box-shadow:none}
     <h3>2D maps</h3>
     <p>Hénon, Lozi, Ikeda and Zaslavsky maps, and two flows controlled each time the trajectory crosses a Poincaré section, which makes the problem two-dimensional: the Lorenz system on <span data-tex="z=19">z = 19</span> and the McCann-Yodzis model on <span class="nw"><span data-tex="R=0.5">R = 0.5</span>.</span> For the maps the safe set is computed in your browser on a grid. For the two flows the safe sets were computed beforehand, for several values of each bound, as were the safety function and the chaotic saddle of the McCann-Yodzis model, and the trajectories are integrated in your browser. Drag on the plot to zoom into its structure, edit the limits of <span data-tex="Q">Q</span> on the axes, and overlay controlled orbits, uncontrolled orbits and the chaotic saddle. The safety function view draws <span data-tex="U(x,y)">U(x, y)</span> as a surface you can rotate, with a plane at <span data-tex="u_0">u₀</span> that leaves the safe set below it.</p>
     <h3>3D systems</h3>
-    <p>Safe sets of the Lorenz system, the McCann-Yodzis ecological model and a delayed Hénon map, precomputed for several control intervals and bounds and shown as surfaces you can rotate. The red surface is the asymptotic safe set, where controlled trajectories end up. <b>Cut</b> opens them along any of the three axes to show their sections. For these systems only safe sets are shown, not safety functions.</p>
+    <p>Safe sets of the Lorenz, Rössler and Halvorsen systems, the Chua circuit, the McCann-Yodzis ecological model and a delayed Hénon map, precomputed for several control intervals and bounds and shown as surfaces you can rotate. The red surface is the asymptotic safe set, where controlled trajectories end up. <b>Cut</b> opens them along any of the three axes to show their sections. For these systems only safe sets are shown, not safety functions.</p>
     <h3>References</h3>
     <div class="refs">
       <p>J. Sabuco, S. Zambrano, M.A.F. Sanjuán and J.A. Yorke, Commun. Nonlinear Sci. Numer. Simul. 17(11), 4274–4280 (2012). <a href="https://doi.org/10.1016/j.cnsns.2012.02.033" target="_blank" rel="noopener">doi:10.1016/j.cnsns.2012.02.033</a></p>
@@ -4907,18 +4910,40 @@ const MAP_CONFIG = {
   }
 };
 
+// Rössler, Halvorsen and Chua: flows whose trajectories leave Q and go to infinity when chaos ends. Their files are in the
+// folder of the same name of this site. rhs(x,y,z) is the vector field; the uncontrolled trajectory is drawn until it is
+// well outside Q (box). Their safe sets are made of separate sheets, one inside another, and all of them are drawn.
+// start: the interval and the pair of bounds with which each one opens.
+const rk4Of=f=>(x,y,z,h)=>{
+  const a=f(x,y,z),b=f(x+h/2*a[0],y+h/2*a[1],z+h/2*a[2]),c=f(x+h/2*b[0],y+h/2*b[1],z+h/2*b[2]),d=f(x+h*c[0],y+h*c[1],z+h*c[2]);
+  return[x+h/6*(a[0]+2*b[0]+2*c[0]+d[0]),y+h/6*(a[1]+2*b[1]+2*c[1]+d[1]),z+h/6*(a[2]+2*b[2]+2*c[2]+d[2])];};
+const siteFlow=(name,o)=>{
+  const file=(dt,xu)=>name+'/'+name+'_dt'+dt+'_xi'+xu[0]+'_u'+xu[1],B=o.box;
+  return Object.assign({equilibria:()=>null,hasTraj:true,keepAll:true,rk4:rk4Of(o.rhs),
+    dtOptions:o.dt.map(v=>({value:v,label:v})),xuOptions:o.xu.map(p=>({value:p.join(','),label:'('+p.join(', ')+')'})),
+    getURLs:(dt,xu)=>({safe:file(dt,xu)+'_safe.drc',asym:file(dt,xu)+'_asym.drc'}),
+    trajURL:(dt,xu,i)=>file(dt,xu)+'_traj'+i+'.bin.gz',
+    escapeCheck:(x,y,z)=>[x,y,z].some((v,k)=>{const m=0.15*(B[k][1]-B[k][0]);return v<B[k][0]-m||v>B[k][1]+m;})},o);};
+MAP_CONFIG.rossler=siteFlow('rossler',{dt:['6','9','12'],start:['6','0.3,0.2'],xu:[['0.6','0.4'],['0.3','0.2'],['0.15','0.1']],
+  box:[[-4.5,8.5],[-8.5,3],[-0.5,17.5]],rhs:(x,y,z)=>[-y-z,x+0.58*y,2+z*(x-4)],dtRK4:0.01,stK:3,groundSize:30});
+MAP_CONFIG.halvorsen=siteFlow('halvorsen',{dt:['1','1.5','2'],start:['1','0.6,0.4'],xu:[['0.9','0.6'],['0.6','0.4'],['0.3','0.2']],
+  box:[[-8,14],[-8,14],[-8,14]],rhs:(x,y,z)=>[-1.1*x-4*y-4*z+y*y,-1.1*y-4*z-4*x+z*z,-1.1*z-4*x-4*y+x*x],dtRK4:0.004,stK:2,groundSize:44});
+MAP_CONFIG.chua=siteFlow('chua',{dt:['1.5','2','3'],start:['2','0.15,0.1'],xu:[['0.3','0.2'],['0.15','0.1'],['0.09','0.06']],
+  box:[[-3.2,3.2],[-2.2,2.2],[-4.6,4.6]],rhs:(x,y,z)=>{const g=-5/7*x-3/14*(Math.abs(x+1)-Math.abs(x-1));return[15.6*(y/4-x-g),4*(x+z)-y,-5.55*y];},dtRK4:0.004,stK:3,groundSize:16});
+
 // The Hénon 3D map has no stored trajectories. Its orbits are computed here, the controlled one with the
 // safe surface (parts/mesh3d.js). n is the number of iterations of the map between two controls.
 MAP_CONFIG.mccann.axes=['R','C','P'];MAP_CONFIG.mccann.startSmall=true;   // opens with its smallest disturbance, the finest set
 // the first view of each system (azimuth and elevation in degrees), as chosen by the author: the sets show their open side
-const VIEW0={lorenz:[24,21],mccann:[24,23],henon3d:[8,14]};
+const VIEW0={lorenz:[24,21],rossler:[30,31],halvorsen:[45,35],chua:[40,25],mccann:[24,23],henon3d:[8,14]};
 for(const k in VIEW0){MAP_CONFIG[k].camAz=VIEW0[k][0]*Math.PI/180;MAP_CONFIG[k].camEl=VIEW0[k][1]*Math.PI/180;}
 Object.assign(MAP_CONFIG.henon3d,{hasTraj:true,isMap:true,
   step:(x,y,z)=>[0.3*z,x+0.3*z,1+y-1.1*z*z],                                  // a = 1.1, b = 0.3, c = 1
   inBox:(x,y,z)=>Math.abs(x)<=2&&Math.abs(y)<=2&&Math.abs(z)<=2});
 const MAP_STEPS=1000,MAP_STEPS_U=200,DOT_CTRL="#dc2626";
 
-const REF={lorenz:"Capeáns, Sabuco, Sanjuán & Yorke, Phil. Trans. R. Soc. A 375, 20160211 (2017)",mccann:"Capeáns, Sabuco & Sanjuán, Ecol. Complex. 19, 1–8 (2014)"};
+const REF={lorenz:"Capeáns, Sabuco, Sanjuán & Yorke, Phil. Trans. R. Soc. A 375, 20160211 (2017)",mccann:"Capeáns, Sabuco & Sanjuán, Ecol. Complex. 19, 1–8 (2014)",
+  rossler:"The system: O.E. Rössler, Phys. Lett. A 57, 397–398 (1976)",halvorsen:"The system: J.C. Sprott, Chaos and Time-Series Analysis, Oxford University Press (2003)",chua:"The system: L.O. Chua, M. Komuro & T. Matsumoto, IEEE Trans. Circuits Syst. 33, 1072–1118 (1986)"};
 let scene,cam,R,vp,world,layers,grpBase,draco,ground=null,groundZ=0;
 let ready=false,active=false,raf=0,loadSeq=0,snapJob=null;
 let currentMap='lorenz',cur=null,home=null,fitArgs=null,xoff=0,freeFrac=1;
@@ -4930,19 +4955,20 @@ const vis={safe:true,asym:true,traj:false,unctrl:false};
 // ------------------------------ panel ------------------------------
 // Pairs (xi0, u0) offered at each control interval, counted from the largest. With a long interval the
 // safe sets of the smallest bounds are too thin to be resolved and drawn well, so they are not offered.
-const XU_COUNT={mccann:{'100':4,'150':3}};
+const XU_COUNT={mccann:{'100':4,'150':3},rossler:{'12':2},chua:{'1.5':2}};
 function fillXU(mapKey){
   const cfg=MAP_CONFIG[mapKey],sel=$('selXU'),prev=sel.value;
   const opts=cfg.xuOptions.slice(0,(XU_COUNT[mapKey]||{})[$('selDt').value]||cfg.xuOptions.length);
   sel.innerHTML='';
   opts.forEach(o=>{const opt=document.createElement('option');opt.value=o.value;opt.textContent=o.label;sel.appendChild(opt);});
   // keep the pair in use; if it is not offered at this interval, take the smallest one that is
-  sel.value=!prev?(cfg.startSmall?opts[opts.length-1]:opts[0]).value:opts.some(o=>o.value===prev)?prev:opts[opts.length-1].value;
+  sel.value=!prev?(cfg.start?cfg.start[1]:(cfg.startSmall?opts[opts.length-1]:opts[0]).value):opts.some(o=>o.value===prev)?prev:opts[opts.length-1].value;
 }
 function populate(mapKey){
   const cfg=MAP_CONFIG[mapKey],selDt=$('selDt');
   selDt.innerHTML='';$('selXU').innerHTML='';
   cfg.dtOptions.forEach(o=>{const opt=document.createElement('option');opt.value=o.value;opt.textContent=o.label;selDt.appendChild(opt);});
+  if(cfg.start)selDt.value=cfg.start[0];
   fillXU(mapKey);
 }
 function panelInfo(mapKey){
@@ -5018,10 +5044,10 @@ function setup(){
   scene.add(new THREE.HemisphereLight(0xaabbdd,0x667788,0.35));
   const kL=new THREE.DirectionalLight(0xddeeff,0.95);
   kL.position.set(45,-20,55);kL.castShadow=true;
-  kL.shadow.mapSize.set(512,512);
+  kL.shadow.mapSize.set(1024,1024);
   kL.shadow.camera.left=-50;kL.shadow.camera.right=50;
   kL.shadow.camera.top=50;kL.shadow.camera.bottom=-50;
-  kL.shadow.bias=-0.001;kL.shadow.normalBias=0.02;
+  kL.shadow.bias=-0.0008;kL.shadow.normalBias=0.12;
   scene.add(kL);
   const fL=new THREE.DirectionalLight(0x99aacc,0.3);fL.position.set(-35,40,25);scene.add(fL);
   const rL=new THREE.DirectionalLight(0x99bbee,0.3);rL.position.set(-20,-15,-25);scene.add(rL);
@@ -5460,7 +5486,7 @@ function build(safeGeom,asymGeom,cfg){
     for(let i=0;i<nF;i++){const a=find(pt[sf[3*i]]),b=find(pt[sf[3*i+1]]),c=find(pt[sf[3*i+2]]);par[b]=a;par[find(c)]=a;}
     const count=new Int32Array(nV);let best=-1,most=0;
     for(let i=0;i<nF;i++){const r=find(pt[sf[3*i]]);if(++count[r]>most){most=count[r];best=r;}}
-    if(most===nF)return;
+    if(most===nF||cfg.keepAll)return;
     const kept=new Uint32Array(3*most);let k=0;
     for(let i=0;i<nF;i++)if(find(pt[sf[3*i]])===best){kept[k++]=sf[3*i];kept[k++]=sf[3*i+1];kept[k++]=sf[3*i+2];}
     safeFaces=kept;
@@ -5666,6 +5692,7 @@ function guide3d(){
   const dt=$('selDt').value,xu=$('selXU').value.split(','),DT=g("\\Delta t","Δt");
   const vals=g("\\xi_0="+(+xu[0]),"ξ₀ = "+(+xu[0]))+" and "+g("u_0="+(+xu[1]),"u₀ = "+(+xu[1]));
   // what each system is, what the control is for, and how its sets were obtained
+  const GRID3=cfg.box?`a fine three-dimensional grid of the box ${g("Q=[QX]\\times[QY]\\times[QZ]".replace(/Q([XYZ])/g,(m,c)=>cfg.box["XYZ".indexOf(c)].join(",\\,")),"Q")}`:"";
   const SYS={
     lorenz:{title:"Lorenz system",
       what:`<p>The Lorenz system</p>
@@ -5673,6 +5700,24 @@ ${G.lines(["\\dot x=\\sigma(y-x)","\\dot y=x(r-z)-y","\\dot z=xy-bz"])}
 <p>with ${g("\\sigma=10")}, ${g("b=8/3")} and ${g("r=20")}. For these values chaos is transient: a trajectory wanders around the two fixed points ${g("C^{+}","C+")} and ${g("C^{-}","C−")}, the grey balls, for a while and then spirals into one of them. The aim is to keep it wandering forever.</p>`,
       keep:`the points from which the trajectory can be kept away from ${g("C^{+}","C+")} and ${g("C^{-}","C−")} forever`,
       grid:`a grid of 2001 points per axis over the region ${g("Q","Q")} of phase space where the trajectory is to stay`,end:"it ends at one of the fixed points"},
+    rossler:{title:"Rössler system",
+      what:`<p>The Rössler system</p>
+${G.lines(["\\dot x=-y-z","\\dot y=x+ay","\\dot z=b+z(x-c)"])}
+<p>with ${g("a=0.58")}, ${g("b=2")} and ${g("c=4")}. The trajectory turns around the origin near the plane ${g("z=0")}, a little farther out at each turn, until it rises in ${g("z")} and falls back near the centre. For these values chaos is transient: after some turns the trajectory goes away to infinity. The aim is to keep it turning forever.</p>`,
+      keep:`the points of the box ${g("Q","Q")} from which the trajectory can be kept in it forever`,
+      grid:GRID3,end:"it ends by going away to infinity"},
+    halvorsen:{title:"Halvorsen system",
+      what:`<p>The Halvorsen system, which does not change when the three variables are exchanged in turn, ${g("x\\to y\\to z\\to x","x → y → z → x")},</p>
+${G.lines(["\\dot x=-ax-4y-4z+y^2","\\dot y=-ay-4z-4x+z^2","\\dot z=-az-4x-4y+x^2"])}
+<p>with ${g("a=1.1")}. It is written here with the signs of the three variables changed (the usual form has ${g("-y^2","−y²")}, ${g("-z^2","−z²")} and ${g("-x^2","−x²")}), so that the open side of the sets looks up. For this value chaos is transient: the trajectory goes around the axis ${g("x=y=z")} for a while and then away to infinity. The aim is to keep it in the region forever.</p>`,
+      keep:`the points of the box ${g("Q","Q")} from which the trajectory can be kept in it forever`,
+      grid:GRID3,end:"it ends by going away to infinity"},
+    chua:{title:"Chua circuit",
+      what:`<p>The Chua circuit, an electronic circuit with one nonlinear resistor, in dimensionless form</p>
+${G.lines(["\\dot x=\\alpha\\left(\\tfrac{y}{4}-x-h(x)\\right)","\\dot y=4(x+z)-y","\\dot z=-\\tfrac{\\beta}{4}\\,y","h(x)=m_1x+\\tfrac{m_0-m_1}{2}\\left(|x+1|-|x-1|\\right)"])}
+<p>with ${g("\\alpha=15.6")}, ${g("\\beta=22.2")}, ${g("m_0=-8/7")} and ${g("m_1=-5/7")}. Here ${g("y")} is four times the usual variable, so that the three have similar sizes and the same disturbance weighs alike on them. For larger ${g("\\beta","β")} the trajectory stays on the double scroll attractor. For this value chaos is transient: it visits the two scrolls for a while and then goes away to infinity. The aim is to keep it on them forever.</p>`,
+      keep:`the points of the box ${g("Q","Q")} from which the trajectory can be kept in it forever`,
+      grid:GRID3,end:"it ends by going away to infinity"},
     mccann:{title:"McCann-Yodzis model",
       what:`<p>The McCann-Yodzis model, a food chain of three species: a resource ${g("R","R")}, a consumer ${g("C","C")} and a predator ${g("P","P")},</p>
 ${G.lines(["\\dot R=R\\left(1-\\dfrac{R}{K}\\right)-x_c\\,y_c\\,\\dfrac{C\\,R}{R+R_0}","\\dot C=x_c\\,C\\left(\\dfrac{y_c\\,R}{R+R_0}-1\\right)-\\psi(P)\\,\\dfrac{y_p\\,C}{C+C_0}","\\dot P=\\psi(P)\\,\\dfrac{y_p\\,C}{C+C_0}-x_p\\,P"],true)}
@@ -5691,7 +5736,7 @@ ${G.lines(["x'=bz","y'=cx+bz","z'=1+y-az^2"])}
 `<p>The flow is turned into a map: ${g("f(q)","f(q)")} is the point reached from ${g("q","q")} after a time ${g("\\Delta t="+dt,"Δt = "+dt)}. Once every ${DT} the state receives a disturbance and a correction,</p>`;
   const traj=cfg.isMap?
 `<p><b>Controlled trajectory</b> and <b>Uncontrolled trajectory</b> draw orbits as points, red with control and black without it, one point per control step, joined by faint lines that only show the order. They are computed here: ${g("n","n")} iterations, the disturbance and, in the controlled orbit, the smallest control that returns the point inside the blue surface. The round arrows draw a new orbit and <b>Length</b> sets how much of the controlled one is drawn.</p>`:
-`<p><b>Controlled trajectory</b> (amber) was computed in advance with these bounds. Every ${DT} the control puts the state back in the safe set: zoom in and the corrections appear as small jumps of the thread. It keeps returning to the same places, so only its first part is drawn; <b>Length</b> sets how much. <b>Uncontrolled trajectory</b> (black) has the same kind of disturbance and no control; it is integrated here and ${SYS.end}. The round arrows draw a new one.</p>`;
+`<p><b>Controlled trajectory</b> (amber) was computed in advance with these bounds. Every ${DT} the control puts the state back in the safe set${cfg.box?", at a point chosen at random among those within reach":""}: zoom in and the corrections appear as small jumps of the thread. It keeps returning to the same places, so only its first part is drawn; <b>Length</b> sets how much. <b>Uncontrolled trajectory</b> (black) has the same kind of disturbance and no control; it is integrated here and ${SYS.end}. The round arrows draw a new one.</p>`;
   return{title:"Guide: "+SYS.title,html:`<h3>The system on screen</h3>
 ${SYS.what}
 <h3>The control problem</h3>
@@ -5699,7 +5744,7 @@ ${problem}
 ${G.eq("q","f")}
 <p>with ${g("|\\xi_n|\\le\\xi_0","|ξ| ≤ ξ₀")} and ${g("|u_n|\\le u_0","|u| ≤ u₀")}, both vectors of the three variables. Here ${vals}: the control is smaller than the disturbance. Between two corrections the system evolves on its own.</p>
 <h3>What is drawn and how it was obtained</h3>
-<p><b>Blue surface: the safe set</b> for these bounds, ${SYS.keep}, whatever the disturbance does. It was computed in advance with the Sculpting Algorithm on ${SYS.grid}: ${G.sculpt}. The surface is the boundary of that set, smoothed for drawing.</p>
+<p><b>Blue surface: the safe set</b> for these bounds, ${SYS.keep}, whatever the disturbance does. It was computed in advance with the Sculpting Algorithm on ${SYS.grid}: ${G.sculpt}. The surface is the boundary of that set, ${cfg.box?"placed with the map itself between the points of the grid; the sheets too thin for the grid are drawn a little thicker than they are":"smoothed for drawing"}.</p>
 <p><b>Red surface: the asymptotic safe set</b>, the part of the safe set that controlled trajectories visit once the first corrections have been made.</p>
 <p><b>Cut</b> opens the sets with a plane perpendicular to the chosen axis, ${(cfg.axes||['x','y','z']).map(n=>g(n,n)).join(', ').replace(/, ([^,]*)$/,' or $1')}, to look inside them. The flat faces in plain blue and red are the sections of the two sets on that plane. The three cuts can be combined.</p>
 ${traj}
