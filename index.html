@@ -4924,11 +4924,11 @@ const siteFlow=(name,o)=>{
     getURLs:(dt,xu)=>({safe:file(dt,xu)+'_safe.drc',asym:file(dt,xu)+'_asym.drc'}),
     trajURL:(dt,xu,i)=>file(dt,xu)+'_traj'+i+'.bin.gz',
     escapeCheck:(x,y,z)=>[x,y,z].some((v,k)=>{const m=0.15*(B[k][1]-B[k][0]);return v<B[k][0]-m||v>B[k][1]+m;})},o);};
-MAP_CONFIG.rossler=siteFlow('rossler',{dt:['6','9','12'],start:['6','0.3,0.2'],xu:[['0.6','0.4'],['0.3','0.2'],['0.15','0.1']],
+MAP_CONFIG.rossler=siteFlow('rossler',{dt:['6','9','12'],start:['6','0.06,0.04'],xu:[['0.6','0.4'],['0.3','0.2'],['0.15','0.1'],['0.06','0.04']],
   box:[[-4.5,8.5],[-8.5,3],[-0.5,17.5]],rhs:(x,y,z)=>[-y-z,x+0.58*y,2+z*(x-4)],dtRK4:0.01,stK:3,groundSize:30});
 MAP_CONFIG.halvorsen=siteFlow('halvorsen',{dt:['1','1.5','2'],start:['1','0.6,0.4'],xu:[['0.9','0.6'],['0.6','0.4'],['0.3','0.2']],
   box:[[-8,14],[-8,14],[-8,14]],rhs:(x,y,z)=>[-1.1*x-4*y-4*z+y*y,-1.1*y-4*z-4*x+z*z,-1.1*z-4*x-4*y+x*x],dtRK4:0.004,stK:2,groundSize:44});
-MAP_CONFIG.chua=siteFlow('chua',{dt:['1.5','2','3'],start:['2','0.15,0.1'],xu:[['0.3','0.2'],['0.15','0.1'],['0.09','0.06']],
+MAP_CONFIG.chua=siteFlow('chua',{dt:['1.5','2','3'],start:['2','0.03,0.02'],xu:[['0.3','0.2'],['0.15','0.1'],['0.09','0.06'],['0.03','0.02']],
   box:[[-3.2,3.2],[-2.2,2.2],[-4.6,4.6]],rhs:(x,y,z)=>{const g=-5/7*x-3/14*(Math.abs(x+1)-Math.abs(x-1));return[15.6*(y/4-x-g),4*(x+z)-y,-5.55*y];},dtRK4:0.004,stK:3,groundSize:16});
 
 // The Hénon 3D map has no stored trajectories. Its orbits are computed here, the controlled one with the
@@ -4955,7 +4955,7 @@ const vis={safe:true,asym:true,traj:false,unctrl:false};
 // ------------------------------ panel ------------------------------
 // Pairs (xi0, u0) offered at each control interval, counted from the largest. With a long interval the
 // safe sets of the smallest bounds are too thin to be resolved and drawn well, so they are not offered.
-const XU_COUNT={mccann:{'100':4,'150':3},rossler:{'12':2},chua:{'1.5':2}};
+const XU_COUNT={mccann:{'100':4,'150':3},rossler:{'9':3,'12':2},chua:{'1.5':2,'3':3}};
 function fillXU(mapKey){
   const cfg=MAP_CONFIG[mapKey],sel=$('selXU'),prev=sel.value;
   const opts=cfg.xuOptions.slice(0,(XU_COUNT[mapKey]||{})[$('selDt').value]||cfg.xuOptions.length);
@@ -4980,6 +4980,7 @@ function panelInfo(mapKey){
 }
 const GLASS=Number((location.search.match(/glass=([\d.]+)/)||[])[1])||0.42,GLASS_A=Number((location.search.match(/glassa=([\d.]+)/)||[])[1])||0.58;   // opacity of the glass: safe set and asymptotic safe set
 function applyVis(){
+  wake(true);
   if(layers)Object.keys(vis).forEach(k=>{layers[k].visible=vis[k];});
   [['bSafe','safe'],['bAsym','asym'],['bTraj','traj'],['bUnctrl','unctrl']].forEach(([id,k])=>{
     $(id).classList.toggle('on',vis[k]);$(id).setAttribute('aria-pressed',vis[k]?'true':'false');});
@@ -5029,7 +5030,7 @@ function setup(){
   const[vw0,vh0]=vpSize();
   R.setSize(vw0,vh0);
   R.setPixelRatio(Math.min(devicePixelRatio,2));
-  R.shadowMap.enabled=true;
+  R.shadowMap.enabled=true;R.shadowMap.autoUpdate=false;
   R.shadowMap.type=THREE.PCFSoftShadowMap;
   R.outputEncoding=THREE.sRGBEncoding;
   R.localClippingEnabled=true;
@@ -5044,7 +5045,7 @@ function setup(){
   scene.add(new THREE.HemisphereLight(0xaabbdd,0x667788,0.35));
   const kL=new THREE.DirectionalLight(0xddeeff,0.95);
   kL.position.set(45,-20,55);kL.castShadow=true;
-  kL.shadow.mapSize.set(1024,1024);
+  kL.shadow.mapSize.set(2048,2048);   // found only when the scene changes
   kL.shadow.camera.left=-50;kL.shadow.camera.right=50;
   kL.shadow.camera.top=50;kL.shadow.camera.bottom=-50;
   kL.shadow.bias=-0.0008;kL.shadow.normalBias=0.12;
@@ -5074,6 +5075,7 @@ function setup(){
   }
 }
 function updateCam(){
+  wake();
   const ce=Math.cos(camEl),se=Math.sin(camEl),ca=Math.cos(camAz),sa=Math.sin(camAz);
   cam.position.set(tgt.x+camDist*ce*ca,tgt.y+camDist*ce*sa,tgt.z+camDist*se);
   cam.up.set(0,0,ce>=0?1:-1);
@@ -5161,9 +5163,24 @@ function bindControls(){
     else if(e.touches.length===1&&!pinching&&Date.now()-pinchEnd>300)t0={x:e.touches[0].clientX,y:e.touches[0].clientY};
   },{passive:false});
 }
+// The picture is drawn while something moves in it, and for a moment after. Once it is still it is drawn one last time
+// with more points per pixel, so that the thinnest sheets and the edges of the cuts are sharp, and then no more until
+// the next change. The shadows, that do not depend on the point of view, are found again only if the scene has changed.
+let awake=0,moved=true,still=false;
+function wake(scn){moved=true;awake=performance.now()+350;if(scn&&R)R.shadowMap.needsUpdate=true;}
+const basePR=()=>Math.min(devicePixelRatio,2);
+function stillPR(){const b=basePR(),[w,h]=vpSize();return Math.max(b,Math.min(devicePixelRatio<2?2*b:Math.min(devicePixelRatio,3),Math.sqrt(6.5e6/(w*h))));}
+function setPR(pr){
+  if(Math.abs(R.getPixelRatio()-pr)>1e-3)R.setPixelRatio(pr);
+  const[vw,vh]=vpSize();threadRes.value.set(vw*pr/2,vh*pr/2);threadPx.value=(PC.isMobile()?1.2:1.5)*pr;dotPx.value=6*pr;
+}
 function loop(){
   raf=requestAnimationFrame(loop);
   if(!active||!R)return;
+  const move=moved||performance.now()<awake||!$('loading').classList.contains('done');
+  if(!move&&still)return;
+  moved=false;
+  if(still===move){still=!move;setPR(still?stillPR():basePR());}
   if(ground)ground.visible=(cam.position.z>groundZ);
   balls();
   R.render(scene,cam);
@@ -5189,7 +5206,7 @@ function resize(){
   const pw=PC.isMobile()?0:Math.min(vw*0.45,$('panel').offsetWidth+24);
   xoff=-pw/2;freeFrac=(vw-pw)/vw;
   cam.aspect=vw/vh;cam.setViewOffset(vw,vh,xoff,0,vw,vh);R.setSize(vw,vh);
-  const pr=R.getPixelRatio();threadRes.value.set(vw*pr/2,vh*pr/2);threadPx.value=(PC.isMobile()?1.2:1.5)*pr;dotPx.value=6*pr;
+  still=false;setPR(basePR());wake(true);
   // an untouched view is framed again for the new size; a view the user has moved is left alone
   if(home&&fitArgs){
     const at=camDist===home.dist&&camAz===home.az&&camEl===home.el&&tgt.equals(home.tgt);
@@ -5289,6 +5306,7 @@ function mkCap(geom,color,key,ax,size,zOff){
 }
 function applyCut(){
   if(!cut)return;
+  wake(true);
   const pos=[0,1,2].map(ax=>{
     const f=cutVal[ax]/100,d=cut.dir[ax],c=(d>0?cut.lo[ax]+(cut.hi[ax]-cut.lo[ax])*f:cut.hi[ax]-(cut.hi[ax]-cut.lo[ax])*f)+(ax===2?cut.zOff:0);
     // d>0: the side of larger coordinates is removed; d<0: the side of smaller ones. It is the side that faces the initial view
@@ -5302,6 +5320,7 @@ function syncCut(){
   $('cutAx').querySelectorAll('button').forEach((b,i)=>{b.classList.toggle('on',i===cutAxis);b.classList.toggle('act',cutVal[i]<100);b.setAttribute('aria-pressed',i===cutAxis?'true':'false');});
 }
 function clearGroup(g){
+  wake(true);
   while(g.children.length){
     const c=g.children[0];g.remove(c);
     if(c.geometry)c.geometry.dispose();
@@ -5401,6 +5420,7 @@ function ptsToDots(arr,group,color,exit){
 // The controlled trajectory is long and keeps returning to the same places: drawn whole it fills a band.
 // The slider chooses how much of it is drawn, from its start.
 function applyLen(){
+  wake(true);
   const f=$('len').value/100;
   layers.traj.children.forEach(m=>{
     if(m.userData.n)m.geometry.instanceCount=Math.max(1,Math.round(m.userData.n*f));
