@@ -175,21 +175,28 @@ const none=new T.BufferGeometry(),qScene=new T.Scene(),quad=new T.Mesh(new T.Pla
 quad.frustumCulled=false;qScene.add(quad);
 const holder=()=>{const m=new T.Mesh(none,mWall),s=new T.Scene();m.frustumCulled=false;m.matrixAutoUpdate=false;s.add(m);s.autoUpdate=false;return{m,s,src:null,sky:null,pos:null,turn:1};};
 const safe=holder(),asym=holder();
-// The surface with one vertex for each point of space (the files repeat them) and smooth normals: the mean of those of the
-// triangles around, averaged again with their neighbours, but not across an edge
+// The surface with one vertex for each point of space (the files repeat them), or one for each side where it has an edge, and
+// smooth normals: the mean of those of the triangles around, averaged again with their neighbours, but not across an edge
 function prepare(g){
   const p=g.attributes.position.array,x=g.index.array,nV=p.length/3,b=new Int32Array(p.buffer,p.byteOffset,p.length),id=new Int32Array(nV),ix=new Uint32Array(x.length);
   let z=1;while(z<2*nV)z<<=1;const tab=new Int32Array(z).fill(-1),first=new Int32Array(nV);let N=0;
   for(let i=0;i<nV;i++){const X=b[3*i],Y=b[3*i+1],Z=b[3*i+2];let h=(Math.imul(X,73856093)^Math.imul(Y,19349663)^Math.imul(Z,83492791));h=(h^(h>>>15))&(z-1);
     for(;;){const j=tab[h];if(j<0){tab[h]=N;first[N]=i;id[i]=N++;break;}const k=3*first[j];if(b[k]===X&&b[k+1]===Y&&b[k+2]===Z){id[i]=j;break;}h=(h+1)&(z-1);}}
-  const P=new Float32Array(3*N);for(let i=0;i<N;i++){const k=3*first[i];P[3*i]=p[k];P[3*i+1]=p[k+1];P[3*i+2]=p[k+2];}
-  let n=new Float32Array(3*N),vol=0;
+  const F=x.length/3,fn=new Float32Array(3*F);let P=new Float32Array(3*N),n=new Float32Array(3*N),vol=0;
+  for(let i=0;i<N;i++){const k=3*first[i];P[3*i]=p[k];P[3*i+1]=p[k+1];P[3*i+2]=p[k+2];}
   const unit=()=>{for(let i=0;i<n.length;i+=3){const l=Math.sqrt(n[i]*n[i]+n[i+1]*n[i+1]+n[i+2]*n[i+2])||1;n[i]/=l;n[i+1]/=l;n[i+2]/=l;}};
+  const sum=()=>{for(let i=0;i<ix.length;i++){const a=3*ix[i],f=3*Math.floor(i/3);n[a]+=fn[f];n[a+1]+=fn[f+1];n[a+2]+=fn[f+2];}unit();};
   for(let i=0;i<x.length;i+=3){
     const a=3*(ix[i]=id[x[i]]),c=3*(ix[i+1]=id[x[i+1]]),d=3*(ix[i+2]=id[x[i+2]]),ux=P[c]-P[a],uy=P[c+1]-P[a+1],uz=P[c+2]-P[a+2],vx=P[d]-P[a],vy=P[d+1]-P[a+1],vz=P[d+2]-P[a+2];
-    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;vol+=P[a]*nx+P[a+1]*ny+P[a+2]*nz;
-    n[a]+=nx;n[a+1]+=ny;n[a+2]+=nz;n[c]+=nx;n[c+1]+=ny;n[c+2]+=nz;n[d]+=nx;n[d+1]+=ny;n[d+2]+=nz;}
-  unit();
+    fn[i]=uy*vz-uz*vy;fn[i+1]=uz*vx-ux*vz;fn[i+2]=ux*vy-uy*vx;vol+=P[a]*fn[i]+P[a+1]*fn[i+1]+P[a+2]*fn[i+2];}
+  sum();
+  // edges: a triangle that does not look the way its vertex does takes a new vertex there, shared with those that look to the same side
+  const extra=new Map(),from=[];
+  for(let i=0;i<ix.length;i++){const a=3*ix[i],f=3*Math.floor(i/3),X=fn[f],Y=fn[f+1],Z=fn[f+2],l=Math.sqrt(X*X+Y*Y+Z*Z);
+    if(!(l>0)||X*n[a]+Y*n[a+1]+Z*n[a+2]>.82*l)continue;
+    const u=Math.abs(X),v=Math.abs(Y),w=Math.abs(Z),side=u>=v&&u>=w?(X>0?0:1):v>=w?(Y>0?2:3):Z>0?4:5,key=ix[i]*6+side;let e=extra.get(key);
+    if(e===undefined){e=N+from.length;from.push(ix[i]);extra.set(key,e);}ix[i]=e;}
+  if(from.length){const Q=new Float32Array(3*(N+from.length));Q.set(P);from.forEach((v,i)=>{for(let k=0;k<3;k++)Q[3*(N+i)+k]=P[3*v+k];});P=Q;N+=from.length;n=new Float32Array(3*N);sum();}
   for(let k=0;k<4;k++){const s=new Float32Array(n),o_=n,add=(i,j)=>{if(o_[i]*o_[j]+o_[i+1]*o_[j+1]+o_[i+2]*o_[j+2]>.8){s[i]+=o_[j];s[i+1]+=o_[j+1];s[i+2]+=o_[j+2];s[j]+=o_[i];s[j+1]+=o_[i+1];s[j+2]+=o_[i+2];}};
     for(let f=0;f<ix.length;f+=3){const a=3*ix[f],c=3*ix[f+1],d=3*ix[f+2];add(a,c);add(c,d);add(d,a);}n=s;unit();}
   if(vol<0)for(let i=0;i<n.length;i++)n[i]=-n[i];   // the normals turn outwards
