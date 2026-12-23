@@ -49,7 +49,7 @@ const QUAD=`in vec3 position;in vec2 uv;out vec2 vUv;void main(){vUv=uv;gl_Posit
 const val=v=>({value:v}),list=f=>val(Array.from({length:NL},f));
 const U={uCam:val(new V3()),uCut:val([0,1,2].map(()=>new V4())),uNc:val(0),uCorner:val(0),uOut:val(1),uMVP:val(new M4()),uPut:val(new V4(0,0,0,1)),uSky:val(null),uF:val(1),uSec0:val(null),uSec1:val(null),uSec2:val(null),uReg:val([0,1,2].map(()=>new V4())),
   uGS:val(null),uDS:val(null),uGA:val(null),uDA:val(null),uT:val(null),uTd:val(null),uAcc:val(null),uAtl:val(null),uMap:val(null),uFloor:val(null),uFlat:val(null),
-  uL:list(()=>new V3()),uLm:list(()=>new M4()),uLa:list(()=>new M4()),uHalf:val(0),uSide:val(new V4()),uDir:val(new V3()),uPos:val(null),uWorld:val(new M4()),uDm:val(new M4()),
+  uL:list(()=>new V3()),uLm:list(()=>new M4()),uLa:list(()=>new M4()),uTurn:val(0),uSide:val(new V4()),uDir:val(new V3()),uPos:val(null),uWorld:val(new M4()),uDm:val(new M4()),
   uC:val(new V3()),uRad:val(40),uZ0:val(-30),uSeed:val(0),uPx:val(1),uSize:val(new V2(1,1)),uAll:val(new V2(1,1)),uShowS:val(1),uShowA:val(1),uTr:val(0),uHasT:val(0),
   uRayO:val(new V3()),uRayX:val(new V3()),uRayY:val(new V3()),uNf:val(new V2()),uCol:val(null),uWas:val(null),uHis:val(null),uVPP:val(new M4()),uCamP:val(new V3()),
   uSizeP:val(new V2(1,1)),uJ:val(new V2()),uJP:val(new V2()),uMode:val(0),uMax:val(1),uGate:val(1.5),uBlue:val(new V3()),uRed:val(new V3()),uE:val([0,1,2].map(()=>new V3()))};
@@ -60,7 +60,7 @@ const FREE={depthTest:false,depthWrite:false},SUM=Object.assign({blending:T.Cust
 // Normal (two numbers, folded on an octahedron) and light of the sky. At an edge, the normal of the triangle and not the mean of both sides.
 // Only the outer side of the walls can be seen, since the faces of the cuts close them: the triangles that turn their back are left out
 const WALL=`in vec3 vP,vN;in float vO,vE;out vec4 o;
-void wall(){vec3 n=vN,g=cross(dFdx(vP),dFdy(vP));float l=inversesqrt(dot(n,n)),m=inversesqrt(dot(g,g)+1e-30),k=dot(n,g)*l*m,t=k<.45&&vE<.5?1.:smoothstep(.62,.88,k);   // (a triangle that looks elsewhere far from any edge is a tiny fold of the surface, better not seen)
+void wall(){vec3 n=vN,g=cross(dFdx(vP),dFdy(vP));float l=inversesqrt(dot(n,n)),m=inversesqrt(dot(g,g)+1e-30),k=dot(n,g)*l*m,t=k<.45&&vE<.5?1.:smoothstep(.62+.18*vE,.88+.07*vE,k);   // (a triangle that looks elsewhere far from any edge is a tiny fold of the surface, better not seen)
   n=mix(g*m,n*l,t);n/=abs(n.x)+abs(n.y)+abs(n.z);vec2 e=n.z>=0.?n.xy:(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);o=vec4(e*.5+.5,vO,1.);}
 `;
 // of each: vertices with one normal or with two, and which side of the triangles looks outwards
@@ -102,21 +102,23 @@ const mFloor=raw(QUAD,LAMP+`uniform vec3 uC;uniform float uRad,uZ0;in vec2 vUv;o
   for(int i=0;i<16;i++)for(int k=0;k<4;k++){float r=sqrt((float(k)+.5)/4.)*uRad*.045,a=float(i)*1.7+2.39996*float(k);s+=reach(i,p+vec3(r*cos(a),r*sin(a),0.),k%2==0?1.:-1.);}o=vec4(s/64.);}`,FREE);
 
 // ---- the light on what is seen. The result: the colour and the distance (negative for trajectories and names, 3e4 where there is nothing) ----
-const MAIN=`in vec2 vUv;out vec4 o;uniform sampler2D uGS,uDS,uGA,uDA,uT,uTd,uFloor,uFlat,uSec0,uSec1,uSec2;uniform vec4 uReg[3];uniform vec3 uRayO,uRayX,uRayY,uC,uBlue,uRed,uE[3];uniform float uRad,uZ0,uSeed,uPx,uF;uniform sampler2DShadow uAtl;uniform mat4 uLa[16];uniform vec4 uSide;uniform int uHalf;
+const MAIN=`in vec2 vUv;out vec4 o;uniform sampler2D uGS,uDS,uGA,uDA,uT,uTd,uFloor,uFlat,uSec0,uSec1,uSec2;uniform vec4 uReg[3];uniform vec3 uRayO,uRayX,uRayY,uC,uBlue,uRed,uE[3];uniform float uRad,uZ0,uSeed,uPx,uF;uniform sampler2DShadow uAtl;uniform mat4 uLa[16];uniform vec4 uSide;uniform int uTurn;
 uniform vec2 uSize,uAll,uNf;uniform int uShowS,uShowA,uTr,uHasT;
 #define TX(s) texelFetch(s,ivec2(gl_FragCoord.xy),0)
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float grain(vec3 p){return .5*vn(p*6.)+.3*vn(p*13.)+.2*vn(p*27.);}
+float grain(vec3 p,float e){vec3 k=1.-smoothstep(vec3(.9),vec3(1.7),e*vec3(6.,13.,27.));float s=.5;   // e: size of a point of the screen; what is finer than that is not seen
+  if(k.x>0.)s+=.5*k.x*(vn(p*6.)-.5);if(k.y>0.)s+=.3*k.y*(vn(p*13.)-.5);if(k.z>0.)s+=.2*k.z*(vn(p*27.)-.5);return s;}
 // Lights and tones: those of the plain drawing of the page (MeshPhongMaterial of three.js, with its film curve)
 const vec3 KEY=vec3(.867,.933,1.)*.95,FILL=vec3(.6,.667,.8)*.3,RIM=vec3(.6,.733,.933)*.3,SKYC=vec3(.667,.733,.867)*.35,LOW=vec3(.4,.467,.533)*.35;
 const vec3 L=vec3(.6097,-.2710,.7452),F=vec3(-.5959,.6810,.4257),B=vec3(-.5657,-.4243,-.7071),BACK=vec3(.855,.880,.913);
 const float SHINE=26.,SPEC=.12;
-// the light of the lamp on a face with the normal n: eight of its points in each picture, the other eight in the next one. uLa: from the scene to the maps
-float lamp(vec3 p,vec3 n){float c=dot(n,L),s=0.;if(c<-.045)return 0.;p+=n*(.10*TEX/40.)*uRad;
-  for(int j=0;j<8;j++){vec3 q=(uLa[2*j+uHalf]*vec4(p,1.)).xyz;s+=NEARER(uAtl,vec3(q.xy+((j&1)==0?uSide.xy:uSide.zw),q.z));}
-  return s*.125*(c>.045?c:(c+.045)*(c+.045)/.18);}
+// the light of the lamp on a face with the normal n: eight of its points in each picture and the other eight in the next one, or four of them if the
+// sets are veils. uLa: from the scene to the maps
+float lamp(vec3 p,vec3 n){float c=dot(n,L),s=0.;if(c<-.045)return 0.;p+=n*(.10*TEX/40.)*uRad;int m=uTr==1?4:2;
+  for(int j=0;j<8;j++){int i=m*j+uTurn%m;if(i>15)break;vec3 q=(uLa[i]*vec4(p,1.)).xyz;s+=NEARER(uAtl,vec3(q.xy+((j&1)==0?uSide.xy:uSide.zw),q.z));}
+  return s*float(m)/16.*(c>.045?c:(c+.045)*(c+.045)/.18);}
 vec3 film(vec3 c){c*=1.1/.6;c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;
   c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
 float gloss(float c,float nv,float vl){if(c<=0.)return 0.;float r=inversesqrt(2.+2.*vl),b=(1.+vl)*r;return c*mix(exp2((-5.55473*b-6.98316)*b),1.,SPEC)*(.25*(SHINE*.5+1.))*pow(clamp((nv+c)*r,0.,1.),SHINE);}   // c, nv, vl: cosines between normal, light and view
@@ -125,7 +127,7 @@ float gloss(float c,float nv,float vl){if(c<=0.)return 0.;float r=inversesqrt(2.
 vec3 wall(vec3 col,vec3 shine,vec3 p,vec3 n,vec3 v,float open){float s=lamp(p,n),a=mix(.55,1.,open),nv=dot(n,v),k=dot(n,L),f=dot(n,F),b=dot(n,B);
   vec3 D=KEY*s+a*(mix(LOW,SKYC,.5*n.z+.5)+FILL*max(f,0.)+RIM*max(b,0.));
   return film(col*D+shine*(KEY*gloss(k,nv,dot(v,L))*min(s/max(k,.05),1.)+a*(FILL*gloss(f,nv,dot(v,F))+RIM*gloss(b,nv,dot(v,B)))));}
-vec3 clay(vec3 col,vec3 p,vec3 n,float s,float open){vec3 x=col*(.88+.2*grain((p-uC)*56./uRad))*(vec3(2.7,2.59,2.43)*s+(uE[0]+n.z*(uE[1]+n.z*uE[2]))*open+.38)*.42;   // light clay, for the faces of the cut
+vec3 clay(vec3 col,vec3 p,vec3 n,float s,float open){vec3 x=col*(.88+.2*grain((p-uC)*56./uRad,uPx*distance(p,uCam)*56./uRad))*(vec3(2.7,2.59,2.43)*s+(uE[0]+n.z*(uE[1]+n.z*uE[2]))*open+.38)*.42;   // light clay, for the faces of the cut
   return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 vec3 lin(vec3 s){return mix(s/12.92,pow((s+.055)/1.055,vec3(2.4)),step(.04045,s));}
 `+UNFOLD+PLACE+`
@@ -237,7 +239,7 @@ const keep=(w,h,p)=>({w,h,sum:target(w,h),two:twoTarget(w,h,p),spare:twoTarget(w
 function bright(k){const c=R.getClearColor(new T.Color()),a=R.getClearAlpha();R.setClearColor(0xffffff,1);R.setRenderTarget(k.two);R.clear();R.setRenderTarget(null);R.setClearColor(c,a);}
 const flat=keep(FL,FL,LIN);
 // the sections of the sets by the planes of the cuts. reg: the part of the plane that the texture covers (see section)
-const cuts=[0,1,2].map(i=>({i,t:null,key:'',reg:[0,0,0,0]}));let sum=null;
+const cuts=[0,1,2].map(i=>({i,t:null,key:'',n:0,reg:[0,0,0,0]}));let sum=null;
 
 // ------------------------------ sets ------------------------------
 const none=new T.BufferGeometry(),qScene=new T.Scene(),quad=new T.Mesh(new T.PlaneGeometry(2,2),mShow),qCam=new T.Camera(),lc=new T.PerspectiveCamera(),oc=new T.OrthographicCamera(-1,1,1,-1,0,1);
@@ -246,6 +248,7 @@ const holder=()=>{const m=new T.Mesh(none,mShow),s=new T.Scene();m.frustumCulled
 const safe=holder(),asym=holder();
 // The surface as it is drawn: one vertex for each place of space (the files repeat them), or one for each side where it has an edge or is a
 // sheet with no thickness; smooth normals; and the triangles in the order that spares most work to the graphics card
+const PART=window.__part===undefined?.2:window.__part,OPP=-.5;
 function prepare(g){
   const p=g.attributes.position.array,x=g.index.array,nV=p.length/3,b=new Int32Array(p.buffer,p.byteOffset,p.length),id=new Int32Array(nV);let z=1;while(z<2*nV)z<<=1;
   const tab=new Int32Array(z).fill(-1),first=new Int32Array(nV);let N=0,F=0,vol=0;
@@ -292,15 +295,17 @@ function prepare(g){
       if(cx*dx+cy*dy+cz*dz>.8){s[c]+=dx;s[c+1]+=dy;s[c+2]+=dz;s[d]+=cx;s[d+1]+=cy;s[d+2]+=cz;}
       if(dx*ax+dy*ay+dz*az>.8){s[d]+=ax;s[d+1]+=ay;s[d+2]+=az;s[a]+=dx;s[a+1]+=dy;s[a+2]+=dz;}}
     n=s;unit();}
-  // Where many places have several sides, as in sets made of thin sheets, a vertex for each side would be too many vertices: each place is then one
-  // vertex with two normals, that of its largest side and that of the largest one that looks the opposite way (as, as2). The triangles of any other side
-  // take the normal of the triangle (more: there is one)
-  const two=from.length>.35*N0;let as=null,as2=null,more=null;
-  if(two){as=new Int32Array(N0);as2=new Int32Array(N0);more=new Uint8Array(N0);let i=0;
-    for(let v=0;v<N0;v++){const w=[v];while(i<from.length&&from[i]===v)w.push(N0+i++);let a=v,b=-1;for(const s of w)if(area[s]>area[a])a=s;
-      const c=s=>n[3*a]*n[3*s]+n[3*a+1]*n[3*s+1]+n[3*a+2]*n[3*s+2];for(const s of w)if(c(s)<-.2&&(b<0||area[s]>area[b]))b=s;
-      as[v]=a;as2[v]=b<0?a:b;more[v]=w.length>(b<0?1:2)?1:0;}
-    for(let i=0;i<E;i++)if(ix[i]>=N0)ix[i]=from[ix[i]-N0];N=N0;}
+  // Where many places have several sides, as in sets made of thin sheets, a vertex for each one would be too many vertices: two sides that look opposite
+  // ways then share one (own: the vertex of each side; one, other: its two sides), since only one of them can be seen, and the sides that are much smaller than
+  // the largest one of their place go with that which looks most like them (more: there is one of these, and the triangles take their own normal)
+  const two=!window.__split&&from.length>.35*N0,own=two?new Int32Array(N):null,one=[],other=[],more=[];
+  if(two){const c=(a,b)=>n[3*a]*n[3*b]+n[3*a+1]*n[3*b+1]+n[3*a+2]*n[3*b+2];let i=0;
+    for(let v=0;v<N0;v++){const w=[v],m0=one.length;while(i<from.length&&from[i]===v)w.push(N0+i++);if(w.length>1)w.sort((a,b)=>area[b]-area[a]);
+      const big=area[w[0]]*PART;
+      for(let j=0;j<w.length;j++){const a=w[j];if(a<0||j&&area[a]<big)continue;let b=-1;for(let k=j+1;k<w.length;k++)if(w[k]>=0&&area[w[k]]>=big&&c(a,w[k])<OPP){b=k;break;}
+        own[a]=one.length;w[j]=-1;if(b>=0){own[w[b]]=one.length;other.push(w[b]);more.push(c(a,w[b])>-.9?1:0);w[b]=-1;}else{other.push(a);more.push(0);}one.push(a);}
+      for(const a of w)if(a>=0){let k=m0,m=-2;for(let j=m0;j<one.length;j++){const q=Math.max(c(a,one[j]),c(a,other[j]));if(q>m){m=q;k=j;}}own[a]=k;more[k]=1;}}
+    for(let i=0;i<E;i++)ix[i]=own[ix[i]];N=one.length;}
   // order: triangles that share vertices one after another (Sander, Nehab and Barczak, 2007), and the vertices as they are met
   [start,at]=round(N);const MEM=24,live=new Int32Array(N),seen=new Int32Array(N),out=new Uint8Array(F),iy=new Uint32Array(E),stack=new Int32Array(E);let e=0,sp=0,time=MEM+1,cur=0,v=0;
   for(let i=0;i<N;i++)live[i]=start[i+1]-start[i];
@@ -312,7 +317,7 @@ function prepare(g){
   const no=new Int32Array(N).fill(-1),S=two?2:1,h=Math.ceil(S*N/BW),t=new Float32Array(4*BW*h),P2=new Float32Array(3*N),n2=new Int16Array(2*S*N);let M=0;
   const put=(j,w,k)=>{const a=n[3*w],b=n[3*w+1],c=n[3*w+2],l=Math.abs(a)+Math.abs(b)+Math.abs(c)||1;let u=a/l,v=b/l;if(c<0){const f=u;u=(1-Math.abs(v))*(f>=0?1:-1);v=(1-Math.abs(f))*(v>=0?1:-1);}
     const i=S*j+k;for(let m=0;m<3;m++)t[4*i+m]=P[3*w+m];t[4*i+3]=Math.round((u+1)*2047)*4096+Math.round((v+1)*2047);n2[2*i]=Math.round(u*32767);n2[2*i+1]=Math.round(v*32767);};
-  for(let i=0;i<E;i++){const w=iy[i];if(no[w]<0){const j=no[w]=M++;for(let k=0;k<3;k++)P2[3*j+k]=P[3*w+k];if(two){put(j,as[w],0);put(j,as2[w],1);n2[4*j]=n2[4*j]&~1|more[w];}else put(j,w,0);}
+  for(let i=0;i<E;i++){const w=iy[i];if(no[w]<0){const j=no[w]=M++,a=two?one[w]:w;for(let k=0;k<3;k++)P2[3*j+k]=P[3*a+k];put(j,a,0);if(two){put(j,other[w],1);n2[4*j]=n2[4*j]&~1|more[w];}}
     iy[i]=no[w];}
   const r=new T.BufferGeometry();r.setAttribute('position',new T.BufferAttribute(P2.subarray(0,3*M),3));r.setAttribute('normal',new T.BufferAttribute(n2.subarray(0,2*S*M),2*S,true));r.setIndex(new T.BufferAttribute(iy,1));
   const d=new T.DataTexture(t,BW,h,T.RGBAFormat,T.FloatType,undefined,undefined,undefined,T.NearestFilter,T.NearestFilter);d.generateMipmaps=false;d.unpackAlignment=4;d.needsUpdate=true;
@@ -360,23 +365,23 @@ function skyStep(i){
   full(mSkyF,flat.sum);
 }
 // The section of the sets by the plane of the cut k. When it is seen from near, the texture covers only the part that is seen, and a
-// little more, and it is found again when that part is left behind or when it is seen from nearer
-function section(k,version){
+// little more, and it is found again when that part is left behind or when it is seen from nearer. While the cut is being moved (quick) it has fewer points
+function section(k,version,quick){
   const c=cuts[k],q=U.uCut.value[k],n=[q.x,q.y,q.z],C=U.uC.value.toArray(),B=o.box(),lo=B.min.toArray(),hi=B.max.toArray(),a=Math.abs(n[2])>.5?[1,0,0]:[0,0,1],b=[n[1]*a[2]-n[2]*a[1],n[2]*a[0]-n[0]*a[2],n[0]*a[1]-n[1]*a[0]];
   const dot=(x,y)=>x[0]*y[0]+x[1]*y[1]+x[2]*y[2],half=x=>.505*Math.abs((hi[0]-lo[0])*x[0])+.505*Math.abs((hi[1]-lo[1])*x[1])+.505*Math.abs((hi[2]-lo[2])*x[2]),A=half(a),D=half(b),w=q.w-dot(n,C),e=vp.elements;
   // the part of the plane that is seen: its limits, and the distance of its nearest point. m: 1 what fits in the screen, more with a margin
   const part=m=>{let l=[[-A,-D],[A,-D],[A,D],[-A,D]].map(([u,v])=>[u,v,...[0,1,3].map(i=>{const r=[e[i],e[i+4],e[i+8]];return dot(r,C)+e[i+12]+u*dot(r,a)+v*dot(r,b)+w*dot(r,n);})]);   // u, v and, on the screen, x, y and the distance
     for(const f of[p=>p[4]-.01,p=>m*p[4]+p[2],p=>m*p[4]-p[2],p=>m*p[4]+p[3],p=>m*p[4]-p[3]]){const g=[];l.forEach((p,i)=>{const s=l[(i+1)%l.length],x=f(p),y=f(s);if(x>=0)g.push(p);if((x>=0)!==(y>=0))g.push(p.map((v,j)=>v+(s[j]-v)*x/(x-y)));});l=g;if(!l.length)return null;}
     const u=l.map(p=>p[0]),v=l.map(p=>p[1]);return[Math.min(...u),Math.min(...v),Math.max(...u),Math.max(...v),Math.min(...l.map(p=>p[4]))];};
-  const see=part(1),key=version+n+q.w;let r=c.reg;if(!see)return;
-  const px=2*Math.tan(o.cam.fov*Math.PI/360)/H*see[4],size=r=>Math.max(r[2]-r[0],r[3]-r[1])/SEC,fits=r[0]<=see[0]+1e-6&&r[1]<=see[1]+1e-6&&r[2]>=see[2]-1e-6&&r[3]>=see[3]-1e-6;
-  if(c.key===key&&fits){if(size(r)<.9*px)return;const x=part(1.35);if(size(x)>.75*size(r))return;}
+  const see=part(1),key=version+n+q.w,N=quick?SEC/2:SEC;let r=c.reg;if(!see)return;
+  const px=2*Math.tan(o.cam.fov*Math.PI/360)/H*see[4],size=r=>Math.max(r[2]-r[0],r[3]-r[1])/N,fits=r[0]<=see[0]+1e-6&&r[1]<=see[1]+1e-6&&r[2]>=see[2]-1e-6&&r[3]>=see[3]-1e-6;
+  if(c.key===key&&fits&&c.n>=N){if(size(r)<.9*px)return;const x=part(1.35);if(size(x)>.75*size(r))return;}
   r=[-A,-D,A,D];if(size(r)>.6*px){const x=part(1.35);r=x.slice(0,4);}
   if(!sum)sum=twoTarget(SEC,SEC,{type:T.HalfFloatType},'RG16F');if(!c.t)c.t=twoTarget(SEC,SEC,LIN);
   // seen along the normal from the plane itself, that leaves out what is before it
   const X=2/(r[2]-r[0]),Y=2/(r[3]-r[1]),Z=-1/U.uRad.value,M=new M4().set(a[0]*X,a[1]*X,a[2]*X,-(dot(a,C)+r[0])*X-1,b[0]*Y,b[1]*Y,b[2]*Y,-(dot(b,C)+r[1])*Y-1,n[0]*Z,n[1]*Z,n[2]*Z,-q.w*Z-1,0,0,0,1);
-  R.setRenderTarget(sum);R.clear();[safe,asym].forEach((h,i)=>{if(!h.src||!(i?o.vis.asym:o.vis.safe))return;U.uOut.value=h.turn;U.uMVP.value.multiplyMatrices(M,h.m.matrixWorld);h.s.overrideMaterial=mCount[i];R.render(h.s,qCam);});
-  U.uAcc.value=sum.texture;full(mSection,c.t);c.key=key;c.reg=r;U['uSec'+k].value=c.t.texture;U.uReg.value[k].set(r[0],r[1],1/(r[2]-r[0]),1/(r[3]-r[1]));
+  [sum,c.t].forEach(t=>{t.scissorTest=false;R.setRenderTarget(t);R.clear();t.viewport.set(0,0,N,N);});R.setRenderTarget(sum);[safe,asym].forEach((h,i)=>{if(!h.src||!(i?o.vis.asym:o.vis.safe))return;U.uOut.value=h.turn;U.uMVP.value.multiplyMatrices(M,h.m.matrixWorld);h.s.overrideMaterial=mCount[i];R.render(h.s,qCam);});
+  U.uAcc.value=sum.texture;full(mSection,c.t);c.key=key;c.reg=r;c.n=N;U['uSec'+k].value=c.t.texture;U.uReg.value[k].set(r[0],r[1],N/SEC/(r[2]-r[0]),N/SEC/(r[3]-r[1]));
 }
 let fade=1,fadeT=0;
 function publish(now){   // the light that has been found comes in, from the one that is seen now
@@ -405,15 +410,15 @@ const vp=new M4(),vpWas=new M4();
 // the lines of sight: that of the place (x, y) of the screen, from 0 to 1, is O + x X + y Y. Its component along the axis of the camera is 1
 function rays(p,m){const e=p.elements,a=m.elements,X=2/e[0],Y=2/e[5],x=(e[8]-1)/e[0],y=(e[9]-1)/e[5];
   U.uRayX.value.set(a[0],a[1],a[2]).multiplyScalar(X);U.uRayY.value.set(a[4],a[5],a[6]).multiplyScalar(Y);U.uRayO.value.set(a[0]*x+a[4]*y-a[8],a[1]*x+a[5]*y-a[9],a[2]*x+a[6]*y-a[10]);}
-// s: points of the picture for each one of the screen, in each direction; mode, most, gate: see mBlend
-function draw(s,mode,most,gate){
+// s: points of the picture for each one of the screen, in each direction; mode, most, gate: see mBlend; moving: the cut is
+function draw(s,mode,most,gate,moving){
   const cam=o.cam,v=o.vis,w=Math.max(2,Math.round(W*s)),h=Math.max(2,Math.round(H*s)),on=t=>{t.viewport.set(0,0,w,h);t.scissor.set(0,0,w,h);t.scissorTest=true;R.setRenderTarget(t);};
   shift=shift%SHIFTS+1;U.uJP.value.copy(U.uJ.value);U.uSizeP.value.copy(U.uSize.value);U.uJ.value.set(halton(shift,2)-.5,halton(shift,3)-.5);U.uSize.value.set(w,h);
   lc.copy(cam,false);const D=cam.position.distanceTo(U.uC.value),r=U.uRad.value,q=cam.view;lc.near=Math.max(.2,D-1.7*r);lc.far=D+2.6*r;
   lc.setViewOffset(q.fullWidth,q.fullHeight,q.offsetX+U.uJ.value.x*q.fullWidth/w,q.offsetY-U.uJ.value.y*q.fullHeight/h,q.width,q.height);lc.updateMatrixWorld();
-  U.uCam.value.copy(cam.position);U.uPx.value=2*Math.tan(cam.fov*Math.PI/360)/h;U.uSeed.value=shift;{const a=.175*(shift&2?1:-1)/TILE;U.uHalf.value=shift&1;U.uSide.value.set(a,a,a,-a);}U.uNf.value.set(lc.far*lc.near/(lc.far-lc.near),lc.far/(lc.far-lc.near));
+  U.uCam.value.copy(cam.position);U.uPx.value=2*Math.tan(cam.fov*Math.PI/360)/h;U.uSeed.value=shift;{const a=.175*(shift&4?1:-1)/TILE;U.uTurn.value=shift&3;U.uSide.value.set(a,a,a,-a);}U.uNf.value.set(lc.far*lc.near/(lc.far-lc.near),lc.far/(lc.far-lc.near));
   const hasA=v.asym&&!!asym.src,tr=veiled(),hasT=tr||o.others().some(m=>m.visible),wall=k=>{U.uSky.value=k.sky.two.texture;pass(k,(U.uNc.value?mCut:mWhole)[k.two?1:0][k.turn>0?0:1],lc);};
-  for(let k=0;k<U.uNc.value;k++)section(k,[safe.id,asym.id,v.safe,v.asym].join()+' ');
+  for(let k=0;k<U.uNc.value;k++)section(k,[safe.id,asym.id,v.safe,v.asym].join()+' ',mode===1&&moving);
   U.uF.value=fade;U.uShowS.value=v.safe?1:0;U.uShowA.value=hasA?1:0;U.uTr.value=tr?1:0;U.uHasT.value=hasT?1:0;
   on(rtS);R.clear();if(v.safe)wall(safe);
   on(rtR);R.clear();if(hasA)wall(asym);
@@ -451,12 +456,12 @@ function frame(moved,move,hidden){
   if(size())have=false;
   let n=0,change=false;o.cutPlanes.forEach(p=>{if(p.constant>1e5)return;U.uCut.value[n++].set(-p.normal.x,-p.normal.y,-p.normal.z,p.constant);});U.uNc.value=n;U.uCorner.value=o.corner()&&n>1?1:0;
   // the light changes only with the cuts and with what is seen
-  const v=o.vis,k=[v.safe,v.asym,veiled(),U.uCorner.value].concat(U.uCut.value.slice(0,n).map(c=>c.toArray())).join();if(k!==key){key=k;lampLeft=NL;dirty=true;lit=false;change=true;}
+  const v=o.vis,k=[v.safe,v.asym,veiled(),U.uCorner.value].concat(U.uCut.value.slice(0,n).map(c=>c.toArray())).join(),cutting=k!==key;if(cutting){key=k;lampLeft=NL;dirty=true;lit=false;change=true;}
   if(lampLeft||job||dirty){const touched=moved&&!hidden;busy=touched?'light':'rest';work(touched?K:KR);if(hidden)return end(false);change=true;}
-  if(fade<1){fade=Math.min(1,(t-fadeT)/220);change=true;}
+  if(fade<1){fade=Math.min(1,Math.max(0,t-fadeT)/220);change=true;}
   o.cam.updateMatrixWorld();vp.multiplyMatrices(o.cam.projectionMatrix,o.cam.matrixWorldInverse);
   const turned=vp.elements.some((x,i)=>x!==vpWas.elements[i]);if(moved&&!turned)change=true;
-  if(turned||change||!have){count=0;if(!busy&&turned)busy='view';draw(LEVEL[level],1,change?3:TURN,change?1:1.5);return end(false);}
+  if(turned||change||!have){count=0;if(!busy&&turned)busy='view';draw(LEVEL[level],1,change?3:TURN,change?1:1.5,cutting);return end(false);}
   if(count<STILL){count++;draw(1,2,LONG,1);}
   return end(count>=STILL);
 }
@@ -465,3 +470,21 @@ const fine=()=>!gl.isContextLost()&&!R.info.programs.some(p=>p.diagnostics&&p.di
 window.__D={sync,size,draw,section,pass,full,rays,U,R,o,gl,safe,asym,mWhole,mCut,mCount,mSection,mShade,mBlend,mShow,cuts,lc,vp,work,frame,get rt(){return{rtS,rtR,rtT,rtC,rtH,now,sum};}};
 return{frame,fine,get lit(){return lit;},get state(){return{count,lampLeft,job,dirty,lit,fade,K,KR,level,lag,W,H};},set speed(k){K=KR=k;}};
 };
+
+window.__q=async(f,ext,gl)=>{const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);f();gl.endQuery(ext.TIME_ELAPSED_EXT);gl.flush();let k=0;while(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE)&&k++<600)await new Promise(r=>setTimeout(r,2));return gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;};
+window.__tm=async(list,reps=6,n=5)=>{const D=__D,R=D.R,gl=D.gl,ext=gl.getExtension('EXT_disjoint_timer_query_webgl2'),out={};R.autoClear=false;R.setClearColor(0,0);
+ for(const[name,f]of Object.entries(list)){const v=[];for(let i=0;i<=n;i++){const t=await __q(()=>{for(let k=0;k<reps;k++)f(k);},ext,gl);if(i)v.push(t/reps);}v.sort((a,b)=>a-b);out[name]=+v[n>>1].toFixed(2);}
+ R.autoClear=true;return out;};
+window.__turn=a=>{const D=__D,cam=D.o.cam,C=D.U.uC.value,x=cam.position.x-C.x,y=cam.position.y-C.y,c=Math.cos(a),s=Math.sin(a);cam.position.set(C.x+c*x-s*y,C.y+s*x+c*y,cam.position.z);cam.rotateOnWorldAxis(cam.position.clone().set(0,0,1),a);cam.updateMatrixWorld();D.vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);};
+window.__situ=async(n=16)=>{const D=__D,R=D.R,gl=D.gl,ext=gl.getExtension('EXT_disjoint_timer_query_webgl2'),rr=R.render,rc=R.clear,recs=[];let cur;const T=(name,f)=>{const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);f();gl.endQuery(ext.TIME_ELAPSED_EXT);cur.push([name,q]);};
+ R.autoClear=false;R.setClearColor(0,0);const nm=s=>{if(s.overrideMaterial)return'wall';const m=s.children[0]&&s.children[0].material;return m===D.mShade?'shade':m===D.mBlend?'blend':m===D.mShow?'show':'others';};
+ R.render=function(s,c){T(nm(s),()=>rr.call(R,s,c));};R.clear=function(){T('clear',()=>rc.apply(R,arguments));};
+ for(let i=0;i<n;i++){cur=[];recs.push(cur);__turn(.01);D.draw(1,1,9,1.5);}
+ R.render=rr;R.clear=rc;gl.flush();await new Promise(r=>setTimeout(r,900));R.autoClear=true;
+ const m=recs[n-1].length,out=[];for(let j=0;j<m;j++){const v=recs.slice(4).filter(r=>r.length===m).map(r=>gl.getQueryParameter(r[j][1],gl.QUERY_RESULT)/1e6).sort((a,b)=>a-b);out.push(recs[n-1][j][0]+' '+v[v.length>>1].toFixed(2));}
+ return out.filter(x=>!/^clear/.test(x)).join(', ')+' = '+out.reduce((a,b)=>a+ +b.split(' ')[1],0).toFixed(2);};
+window.__burst=async(n=60)=>{const D=__D,gl=D.gl,R=D.R;R.autoClear=false;R.setClearColor(0,0);const sync=async()=>{const s=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();while(gl.clientWaitSync(s,0,0)===gl.TIMEOUT_EXPIRED)await new Promise(r=>setTimeout(r,0));};await sync();const t0=performance.now();let js=0;
+ for(let i=0;i<n;i++){const a=performance.now();__turn(.01);D.draw(1,1,9,1.5);gl.flush();js+=performance.now()-a;if(i%6===5)await new Promise(r=>setTimeout(r,0));}
+ await sync();const t=(performance.now()-t0)/n;R.autoClear=true;return t.toFixed(1)+' ms each ('+(js/n).toFixed(2)+' of script)';};
+window.__cut=(ax,v)=>{document.querySelector('#t3-cutAx button[data-ax="'+ax+'"]').click();const e=document.getElementById('t3-cut');e.value=v;e.dispatchEvent(new Event('input'));};
+window.__map=async(m,xu)=>{for(const[i,v]of[['t3-selMap',m],['t3-selXU',xu]]){const e=document.getElementById(i);if(v&&e.value!==v){e.value=v;e.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,300));}}let k=0;while(!document.getElementById('t3-loading').classList.contains('done')&&k++<300)await new Promise(r=>setTimeout(r,100));await new Promise(r=>setTimeout(r,2500));};
