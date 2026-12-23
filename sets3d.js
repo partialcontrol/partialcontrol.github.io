@@ -279,7 +279,7 @@ function draw(s,seed,jx,jy,taps,add){
 function show(k,fx){U.uAcc.value=rtC.texture;U.uK.value=1/k;U.uFx.value=fx?1:0;full(mShow,null);}
 
 // ------------------------------ frames ------------------------------
-let acc=0,last=0,busy='',key='',K=o.mobile?2:4,mpx=o.mobile?.6e6:1.3e6;   // K: maps of depths per frame; mpx: points of the picture while it moves
+let acc=0,last=0,busy='',key='',K=o.mobile?1:2,KR=o.mobile?5:8,mpx=o.mobile?.6e6:1.3e6;   // maps of depths per frame, while the picture is being moved or cut (K) and when nobody is touching it (KR); mpx: points of the picture while it moves
 const MIN=o.mobile?.2e6:.4e6,MAX=o.mobile?1e6:2.4e6;
 // moved: the view or the scene has changed since the last frame; move: something is moving, or was a moment ago; hidden: the
 // picture is not seen yet, and all the time can go to the light. Returns true when the picture is finished
@@ -287,15 +287,17 @@ function frame(moved,move,hidden){
   const t=performance.now(),dt=t-last;last=t;
   if(!sync())return false;
   // the work of each frame follows the speed of the machine
-  if(busy&&dt<250){const slow=hidden?90:40,fast=hidden?50:22;if(busy==='light')K=dt<fast?Math.min(24,K+1):dt>slow?Math.max(1,K>>1):K;else mpx=dt>slow?Math.max(MIN,mpx*.85):dt<20?Math.min(MAX,mpx*1.05):mpx;}
-  busy='';
+  if(busy&&dt<250){
+    if(busy==='rest')KR=dt<60?Math.min(32,KR+2):dt>100?Math.max(2,KR>>1):KR;
+    else{if(busy==='light')K=dt<24?Math.min(16,K+1):dt>40?Math.max(1,K>>1):K;if(busy==='view'||K===1)mpx=dt>40?Math.max(MIN,mpx*.85):dt<20?Math.min(MAX,mpx*1.05):mpx;}}
+  busy='';const touched=moved&&!hidden;
   const ac=R.autoClear,col=R.getClearColor(new T.Color()),al=R.getClearAlpha();R.autoClear=false;R.setClearColor(0,0);R.shadowMap.needsUpdate=false;
   const end=v=>{R.autoClear=ac;R.setClearColor(col,al);return v;};
   if(size())moved=true;
   let n=0;o.cutPlanes.forEach(p=>{if(p.constant>1e5)return;U.uCut.value[n++].set(-p.normal.x,-p.normal.y,-p.normal.z,p.constant);});U.uNc.value=n;U.uCorner.value=o.corner()&&n>1?1:0;
   // the light changes only with the cuts and with what is seen
-  const v=o.vis,k=[v.safe,v.asym,veiled(),U.uCorner.value].concat(U.uCut.value.slice(0,n).map(c=>c.toArray())).join();if(k!==key){key=k;lampLeft=NL;dirty=true;moved=true;}
-  if(lampLeft||job||dirty){busy='light';work(K);acc=0;if(hidden)return end(false);moved=true;}
+  const v=o.vis,k=[v.safe,v.asym,veiled(),U.uCorner.value].concat(U.uCut.value.slice(0,n).map(c=>c.toArray())).join();if(k!==key){key=k;lampLeft=NL;dirty=true;lit=false;moved=true;}
+  if(lampLeft||job||dirty){busy=touched?'light':'rest';work(touched?K:KR);acc=0;if(hidden)return end(false);moved=true;}
   if(fade<1){fade=Math.min(1,(t-fadeT)/220);moved=true;}
   if(moved||move){if(moved){if(!busy)busy='view';acc=0;draw(Math.min(1,Math.sqrt(mpx/(W*H))),0,0,0,8,false);}show(1,true);return end(false);}
   if(acc<SAMPLES){draw(1,acc,acc?halton(acc,2)-.5:0,acc?halton(acc,3)-.5:0,20,acc>0);acc++;}
@@ -303,5 +305,5 @@ function frame(moved,move,hidden){
 }
 // whether the shaders could be prepared; asked when there is a picture
 const fine=()=>!gl.isContextLost()&&!R.info.programs.some(p=>p.diagnostics&&p.diagnostics.runnable===false);
-return{frame,fine,get lit(){return lit;},get state(){return{acc,lampLeft,job,dirty,lit,fade,K,mpx,W,H};},set speed(k){K=k;}};
+return{frame,fine,get lit(){return lit;},get state(){return{acc,lampLeft,job,dirty,lit,fade,K,KR,mpx,W,H};},set speed(k){K=KR=k;}};
 };
