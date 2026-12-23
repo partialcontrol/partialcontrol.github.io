@@ -261,6 +261,11 @@ input[type=range]:disabled{opacity:.35}
 .cut-ax button.act::after{content:"";position:absolute;left:8px;right:8px;bottom:1px;height:2px;border-radius:1px;background:#3366bb}
 .cut-ax button.on{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 .cut-ax button.on.act{color:#3366bb}
+#t3-corner{flex:none;display:flex;align-items:center;justify-content:center;width:32px;height:28px;padding:0;margin-left:auto;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink2);cursor:pointer}
+#t3-corner[hidden]{display:none}
+#t3-corner:hover{border-color:#aab4c2;color:var(--ink)}
+#t3-corner.on{border-color:#3366bb;color:#3366bb;box-shadow:inset 0 0 0 1px #3366bb}
+#t3-viewer.soft #t3-noise{display:none!important}
 .lay-len input{flex:1;min-width:0}
 /* on a wide screen the slider of the cut has a line of its own, the whole width of the panel */
 .lay-len.cut{flex-wrap:wrap;height:auto;row-gap:4px;padding:3px 4px 2px 12px}
@@ -467,6 +472,7 @@ input[type=range]:disabled{opacity:.35}
   .lay-len>span{gap:8px}
   .cut-ax button{width:34px;height:26px;font-size:19px;line-height:26px}
   .cut-ax button.act::after{left:10px;right:10px}
+  #t3-corner{margin:0;height:30px}
   .lay{height:34px;font-size:13.5px;padding:0 8px;gap:7px}
   .lay .long{display:none}
   .ico{width:34px;height:34px}
@@ -553,16 +559,6 @@ input[type=range]:disabled{opacity:.35}
 #v2d .surf-msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:82%;padding:8px 18px;border-radius:20px;
   background:rgba(255,255,255,.95);box-shadow:0 0 0 1px var(--line),0 2px 8px rgba(28,36,48,.08);font-size:15px;color:var(--ink2);text-align:center}
 
-/* ---------- 3D, trial: looks of the sets (looks.js) ---------- */
-#t3-looks{position:absolute;z-index:6;top:10px;left:282px;right:130px;display:flex;flex-wrap:wrap;gap:5px;pointer-events:none}
-#t3-looks[hidden]{display:none}
-#t3-looks button{pointer-events:auto;height:31px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.93);font-size:14.5px;font-weight:500;color:var(--ink2);white-space:nowrap;cursor:pointer}
-#t3-looks button:hover{border-color:#aab4c2;color:var(--ink)}
-#t3-looks button.on{border-color:#3366bb;color:#2a559e;font-weight:600;box-shadow:inset 0 0 0 1px #3366bb}
-#t3-looks button:disabled{opacity:.45;cursor:default}
-#t3-looks .corner{margin-left:12px}
-#t3-viewer.look #t3-noise{display:none!important}
-
 /* ---------- 3D: note and view button ---------- */
 .t3-note{margin-top:10px;font-size:14px;line-height:1.35;color:var(--ink2)}
 
@@ -594,9 +590,6 @@ body.guide-push #guide{box-shadow:none}
   #v2d .surf .surf-bar{right:4px}
   #v2d .surf-msg{font-size:13.5px}
   .t3-note{display:none}
-  #t3-looks{top:7px;left:7px;right:64px;gap:4px}
-  #t3-looks button{height:28px;padding:0 8px;font-size:12.5px;border-radius:7px}
-  #t3-looks .corner{margin-left:0}
   #t3-balls{top:8px;right:8px;font-size:12px;gap:4px}
   #t3-balls>div{gap:6px}
   .p3-main .ph .btn{padding:2px 8px;font-size:12.5px}
@@ -990,7 +983,7 @@ body.guide-push #guide{box-shadow:none}
       <div class="t3-layers">
         <button id="t3-bSafe" class="lay on" aria-pressed="true"><i class="sw" style="--c:#3366bb"></i><span>Safe set</span></button>
         <button id="t3-bAsym" class="lay on" aria-pressed="true"><i class="sw" style="--c:#cc2211"></i><span>Asymptotic<span class="long"> safe set</span></span></button>
-        <div class="lay-len cut" id="t3-rowCut"><span>Cut</span><div class="cut-ax" id="t3-cutAx" role="group" aria-label="Axis of the cut"><button data-ax="0" class="on" aria-pressed="true">x</button><button data-ax="1" aria-pressed="false">y</button><button data-ax="2" aria-pressed="false">z</button></div><input type="range" id="t3-cut" min="0" max="100" step="0.5" value="0" aria-label="Depth of the cut along the chosen axis"></div>
+        <div class="lay-len cut" id="t3-rowCut"><span>Cut</span><div class="cut-ax" id="t3-cutAx" role="group" aria-label="Axis of the cut"><button data-ax="0" class="on" aria-pressed="true">x</button><button data-ax="1" aria-pressed="false">y</button><button data-ax="2" aria-pressed="false">z</button></div><button id="t3-corner" aria-pressed="false" hidden title="Corner: takes away only what the cuts of two or three axes have in common" aria-label="Corner cut"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM12 7.25l4.25 2.25v5L12 16.75 7.75 14.5v-5zM12 12V7.25M12 12l4.25 2.5M12 12l-4.25 2.5M16.25 9.5 20.5 7M7.75 9.5 3.5 7M12 16.75v4.75"/></svg></button><input type="range" id="t3-cut" min="0" max="100" step="0.5" value="0" aria-label="Depth of the cut along the chosen axis"></div>
         <div class="lay-row" id="t3-rowTraj"><button id="t3-bTraj" class="lay" aria-pressed="false"><i class="sw ln" style="--c:var(--trj,var(--ctrl))"></i><span>Controlled<span class="long"> trajectory</span></span></button><button id="t3-bRecomp" class="ico" title="New controlled trajectory" aria-label="New controlled trajectory">&#x21bb;</button></div>
         <div class="lay-len" id="t3-rowLen"><span><i></i>Length</span><input type="range" id="t3-len" min="1" max="100" step="1" value="10" aria-label="Length of the controlled trajectory that is drawn"></div>
         <div class="lay-row" id="t3-rowUnctrl"><button id="t3-bUnctrl" class="lay" aria-pressed="false"><i class="sw ln" style="--c:var(--unctrl)"></i><span>Uncontrolled<span class="long"> trajectory</span></span></button><button id="t3-bRecompU" class="ico" title="New uncontrolled trajectory" aria-label="New uncontrolled trajectory">&#x21bb;</button></div>
@@ -998,7 +991,6 @@ body.guide-push #guide{box-shadow:none}
       <p class="t3-note">Safe sets only. Safety functions are not shown in 3D: a function of three variables cannot be drawn as a surface.</p>
     </div>
     <div class="plot-ctl" id="t3-ctl"><button id="t3-reset" class="btn">Reset view</button></div>
-    <div id="t3-looks" role="group" aria-label="Look of the sets" hidden></div><!-- trial: see looks.js -->
     <div id="t3-loading"><div>
       <div class="spinner" id="t3-spin"></div>
       <h3 id="t3-loadTitle">Loading safe set</h3>
@@ -5191,8 +5183,8 @@ function bindControls(){
 // The picture is drawn while something moves in it, and for a moment after. Once it is still it is drawn one last time
 // with more points per pixel, so that the thinnest sheets and the edges of the cuts are sharp, and then no more until
 // the next change. The shadows, that do not depend on the point of view, are found again only if the scene has changed.
-let awake=0,moved=true,still=false,scnMoved=true;
-function wake(scn){moved=true;awake=performance.now()+350;if(scn&&R){R.shadowMap.needsUpdate=true;scnMoved=true;}}
+let awake=0,moved=true,still=false;
+function wake(scn){moved=true;awake=performance.now()+350;if(scn&&R)R.shadowMap.needsUpdate=true;}
 const basePR=()=>Math.min(devicePixelRatio,2);
 function stillPR(){const b=basePR(),[w,h]=vpSize();return Math.max(b,Math.min(devicePixelRatio<2?2*b:Math.min(devicePixelRatio,3),Math.sqrt(6.5e6/(w*h))));}
 function setPR(pr){
@@ -5204,59 +5196,60 @@ function loop(){
   if(!active||!R)return;
   const move=moved||performance.now()<awake||!$('loading').classList.contains('done');
   if(!move&&still)return;
-  if(looks&&looks.name){lookFrame(move);return;}
+  if(sets){setsFrame(move);return;}
   moved=false;
   if(still===move){still=!move;setPR(still?stillPR():basePR());}
   if(ground)ground.visible=(cam.position.z>groundZ);
   balls();
   R.render(scene,cam);
 }
-// ---- trial: looks of the sets, for the systems of LOOK_MAPS. looks.js draws them; here are the buttons and what it needs of the scene ----
-const LOOKS=[['','Current'],['h1','Hybrid 1'],['h2','Hybrid 2'],['h3','Hybrid 3']],LOOK_MAPS=['lorenz','chua'];
-let looks=null,look='',corner=false;
-function lookBar(){
-  const el=$('looks');
-  if(!el.children.length){
-    LOOKS.forEach(([k,t])=>{const b=document.createElement('button');b.textContent=t;b.dataset.k=k;b.addEventListener('click',()=>setLook(k));el.appendChild(b);});
-    const c=document.createElement('button');c.textContent='Corner cut';c.className='corner';c.title='Takes away only the corner that the cuts of two or three axes have in common';c.addEventListener('click',setCorner);el.appendChild(c);}
-  el.hidden=!LOOK_MAPS.includes(currentMap);
-  [...el.children].forEach(b=>{const c=b.className.includes('corner'),on=c?corner:b.dataset.k===look;if(c)b.hidden=!look;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');});
+// ---- sets3d.js draws the sets, with soft shadows. Here is what it needs of the scene. Where it cannot run (no WebGL 2), sets
+// is null and three.js draws the scene, with the materials given below ----
+let sets=null,corner=false,plain=false;
+// The graphics card has not been able to draw the sets in this way: the view starts again with the plain drawing
+function goPlain(){
+  if(plain)return;plain=true;sets=null;corner=false;console.warn('3D: plain drawing');
+  $('corner').hidden=true;$('viewer').classList.remove('soft');cancelAnimationFrame(raf);
+  if(R){const c=R.domElement;c.removeEventListener('webglcontextlost',goPlain);c.remove();try{R.dispose();}catch(e){}}
+  ready=false;layers=null;cur=null;cut=null;home=null;fitNext=true;R=null;boot();if(active)setTimeout(loop,0);
 }
-function setLook(k){
-  look=k;lookBar();
-  // the button is shown pressed before the shaders of the look are prepared, which takes a moment the first time
-  (k&&!looks?PC.loadScript('looks.js?2'):Promise.resolve()).then(()=>new Promise(r=>setTimeout(r,30))).then(()=>{
-    if(k&&!looks){
-      looks=PCLooks({THREE,R,cam,vis,cutPlanes,mobile:PC.isMobile(),corner:()=>corner,layers:()=>layers,others:()=>grpBase.children.filter(m=>m!==ground),drawOthers,
-        box:()=>cut&&{min:new THREE.Vector3(cut.lo[0],cut.lo[1],cut.lo[2]+cut.zOff).multiplyScalar(cut.sc),max:new THREE.Vector3(cut.hi[0],cut.hi[1],cut.hi[2]+cut.zOff).multiplyScalar(cut.sc)}});
-      if(!looks)throw new Error('no support');}
-    applyLook();
-  }).catch(e=>{console.warn('Looks:',e);look='';[...$('looks').children].forEach(b=>{b.disabled=!!b.dataset.k;});lookBar();});
+function setupSets(){
+  if(!window.PCSets3D||plain)return;
+  R.domElement.addEventListener('webglcontextlost',goPlain);
+  try{sets=PCSets3D({THREE,R,cam,vis,cutPlanes,mobile:PC.isMobile(),corner:()=>corner,layers:()=>layers,others:()=>grpBase.children.filter(m=>m!==ground),drawOthers,
+    box:()=>cut&&{min:new THREE.Vector3(cut.lo[0],cut.lo[1],cut.lo[2]+cut.zOff).multiplyScalar(cut.sc),max:new THREE.Vector3(cut.hi[0],cut.hi[1],cut.hi[2]+cut.zOff).multiplyScalar(cut.sc)}});
+  }catch(e){console.warn('Soft shadows:',e);sets=null;}
+  $('corner').hidden=!sets;$('viewer').classList.toggle('soft',!!sets);
 }
-function applyLook(){   // the look chosen, or the usual drawing in the systems that have none
-  if(!looks)return;const k=LOOK_MAPS.includes(currentMap)?look:'';
-  if(k!==looks.name){looks.set(k);if(!k){still=false;setPR(basePR());}}
-  $('viewer').classList.toggle('look',!!k);
-  wake(true);
+function setCorner(on){
+  corner=on;const b=$('corner');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+  if(on&&cutVal.filter(v=>v<100).length<2)[0,1].forEach(i=>{if(cutVal[i]===100)cutVal[i]=55;});   // a corner needs two cuts
+  syncCut();applyCut();
 }
-function setCorner(){
-  corner=!corner;
-  if(corner&&cutVal.filter(v=>v<100).length<2)[0,1].forEach(i=>{if(cutVal[i]===100)cutVal[i]=55;});   // a corner needs two cuts
-  lookBar();syncCut();applyCut();
-}
-function lookFrame(move){
-  const[w,h]=vpSize(),pr=Math.min(devicePixelRatio,Math.sqrt((PC.isMobile()?1.7e6:3.2e6)/(w*h))),m=moved,s=scnMoved;
+function setsFrame(move){
+  const[w,h]=vpSize(),pr=Math.min(devicePixelRatio,Math.sqrt((PC.isMobile()?1.7e6:3.2e6)/(w*h))),m=moved,hidden=!$('loading').classList.contains('done');
   if(Math.abs(R.getPixelRatio()-pr)>1e-3)R.setPixelRatio(pr);
-  moved=scnMoved=false;balls();
-  still=looks.frame(m,move,s);
+  moved=false;balls();
+  still=sets.frame(m,move&&!hidden,hidden);
+  if(!checked&&!hidden){checked=true;if(!sets.fine())goPlain();}
 }
+let checked=false;
+// waits for the light of the sets just loaded, so that they are shown finished; not for long on a slow machine
+function lightReady(seq){
+  const t0=performance.now();
+  return new Promise(r=>{const see=()=>{if(!sets||!active||seq!==loadSeq||sets.lit||performance.now()-t0>LIGHT_WAIT)r();else setTimeout(see,30);};setTimeout(see,60);});
+}
+const LIGHT_WAIT=Number((location.search.match(/light=(\d+)/)||[])[1])||5000;
 // the trajectories, and the fixed points with their names, seen by the camera c in a picture of w x h points
 function drawOthers(c,w,h){
-  const hide=[layers.safe,layers.asym,grpCut,ground],was=hide.map(x=>x.visible),bg=scene.background,names=grpBase.children.filter(m=>m.isSprite),k=(PC.isMobile()?1.2:1.5)*w/vpSize()[0];
+  const hide=[layers.safe,layers.asym,grpCut,ground],was=hide.map(x=>x.visible),bg=scene.background,names=grpBase.children.filter(m=>m.isSprite),mob=PC.isMobile(),k=w/vpSize()[0];
+  const faint=[...layers.traj.children,...layers.unctrl.children].filter(m=>!m.material.depthWrite);
   hide.forEach(x=>{x.visible=false;});scene.background=null;
-  names.forEach(m=>{m.userData.m=m.material;m.material=m.userData.look||(m.userData.look=new THREE.SpriteMaterial({map:m.material.map,alphaTest:0.5}));});
-  threadRes.value.set(w/2,h/2);threadPx.value=k;
+  names.forEach(m=>{m.userData.m=m.material;m.material=m.userData.cut||(m.userData.cut=new THREE.SpriteMaterial({map:m.material.map,alphaTest:0.5}));});
+  faint.forEach(m=>{m.material.depthWrite=true;});
+  threadRes.value.set(w/2,h/2);threadPx.value=(mob?1.2:1.5)*k;dotPx.value=6*k;
   R.render(scene,c);
+  faint.forEach(m=>{m.material.depthWrite=false;});
   names.forEach(m=>{m.material=m.userData.m;});hide.forEach((x,i)=>{x.visible=was[i];});scene.background=bg;
 }
 // The balls of radius xi0 and u0 in the upper right corner, at the scale of the scene at the distance of the point
@@ -5536,7 +5529,7 @@ function loadAndBuild(){
     return Promise.all([build(safeGeom,asymGeom,cfg),new Promise(r=>setTimeout(r,150))]).then(()=>{
       if(seq!==loadSeq)return;
       if(vis.unctrl)recomputeU();
-      return Promise.resolve(vis.traj?loadControlledTrajectory():null).then(()=>{if(seq===loadSeq){setBar(1,0.15);$('loading').classList.add('done');}});
+      return Promise.resolve(vis.traj?loadControlledTrajectory():null).then(()=>lightReady(seq)).then(()=>{if(seq===loadSeq){setBar(1,0.15);$('loading').classList.add('done');}});
     });
   }).catch(err=>{
     if(seq!==loadSeq)return;
@@ -5783,16 +5776,16 @@ function onMapChange(){
   if(newMap===currentMap)return;
   currentMap=newMap;
   const cfg=MAP_CONFIG[currentMap];
-  populate(currentMap);panelInfo(currentMap);PC.refreshGuide();lookBar();
-  if(!ready)return;applyLook();
-  camAz=cfg.camAz;camEl=cfg.camEl;tgt.set(0,0,0);fitNext=true;cutVal.fill(100);cutAxis=0;syncCut();
+  populate(currentMap);panelInfo(currentMap);PC.refreshGuide();
+  if(!ready)return;
+  camAz=cfg.camAz;camEl=cfg.camEl;tgt.set(0,0,0);fitNext=true;cutVal.fill(100);cutAxis=0;if(corner)setCorner(false);else syncCut();
   reload();
 }
 
 function boot(){
   showLoading('Loading the 3D viewer','Connecting');
-  PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)).then(()=>{
-    if(!ready){setup();ready=true;lookBar();}
+  Promise.all([PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)),PC.loadScript('sets3d.js?4').catch(()=>{})]).then(()=>{
+    if(!ready){setup();setupSets();ready=true;}
     resize();loadAndBuild();
   }).catch(err=>{
     console.error(err);
@@ -5860,7 +5853,7 @@ ${G.eq("q","f")}
 <h3>What is drawn and how it was obtained</h3>
 <p><b>Blue surface: the safe set</b> for these bounds, ${SYS.keep}, whatever the disturbance does. It was computed in advance with the Sculpting Algorithm on ${SYS.grid}: ${G.sculpt}. The surface is the boundary of that set, ${cfg.box?"placed with the map itself between the points of the grid; the sheets too thin for the grid are drawn a little thicker than they are":"smoothed for drawing"}.</p>
 <p><b>Red surface: the asymptotic safe set</b>, the part of the safe set that controlled trajectories visit once the first corrections have been made.</p>
-<p><b>Cut</b> opens the sets with a plane perpendicular to the chosen axis, ${(cfg.axes||['x','y','z']).map(n=>g(n,n)).join(', ').replace(/, ([^,]*)$/,' or $1')}, to look inside them. The flat faces in plain blue and red are the sections of the two sets on that plane. The three cuts can be combined.</p>
+<p><b>Cut</b> opens the sets with a plane perpendicular to the chosen axis, ${(cfg.axes||['x','y','z']).map(n=>g(n,n)).join(', ').replace(/, ([^,]*)$/,' or $1')}, to look inside them. The flat faces, in a lighter blue and in orange, are the sections of the two sets on that plane. The three cuts can be combined${sets?', and the button with the open cube takes away only the corner that they have in common':''}.</p>
 ${traj}
 <h3>No safety function here</h3>
 <p>${g("U","U")} would be a function of three variables, which cannot be drawn as a surface, so only the safe sets of the pairs ${g("(\\xi_0,u_0)","(ξ₀, u₀)")} in the menu are given.</p>
@@ -5885,6 +5878,7 @@ PC.register("3d",{
     $('len').addEventListener('input',applyLen);
     $('cut').addEventListener('input',e=>{cutVal[cutAxis]=100-e.target.value;syncCut();applyCut();});
     $('cutAx').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cutAxis=+b.dataset.ax;syncCut();});
+    $('corner').addEventListener('click',()=>setCorner(!corner));
     $('bRecompU').addEventListener('click',recomputeU);
     $('reset').addEventListener('click',resetView);
     $('retry').addEventListener('click',()=>{if(ready)loadAndBuild();else boot();});
