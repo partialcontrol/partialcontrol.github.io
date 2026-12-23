@@ -5205,9 +5205,17 @@ function loop(){
 }
 // ---- sets3d.js draws the sets, with soft shadows. Here is what it needs of the scene. Where it cannot run (no WebGL 2), sets
 // is null and three.js draws the scene, with the materials given below ----
-let sets=null,corner=false;
+let sets=null,corner=false,plain=false;
+// The graphics card has not been able to draw the sets in this way: the view starts again with the plain drawing
+function goPlain(){
+  if(plain)return;plain=true;sets=null;corner=false;console.warn('3D: plain drawing');
+  $('corner').hidden=true;$('viewer').classList.remove('soft');cancelAnimationFrame(raf);
+  if(R){const c=R.domElement;c.removeEventListener('webglcontextlost',goPlain);c.remove();try{R.dispose();}catch(e){}}
+  ready=false;layers=null;cur=null;cut=null;home=null;fitNext=true;R=null;boot();if(active)setTimeout(loop,0);
+}
 function setupSets(){
-  if(!window.PCSets3D)return;
+  if(!window.PCSets3D||plain)return;
+  R.domElement.addEventListener('webglcontextlost',goPlain);
   try{sets=PCSets3D({THREE,R,cam,vis,cutPlanes,mobile:PC.isMobile(),corner:()=>corner,layers:()=>layers,others:()=>grpBase.children.filter(m=>m!==ground),drawOthers,
     box:()=>cut&&{min:new THREE.Vector3(cut.lo[0],cut.lo[1],cut.lo[2]+cut.zOff).multiplyScalar(cut.sc),max:new THREE.Vector3(cut.hi[0],cut.hi[1],cut.hi[2]+cut.zOff).multiplyScalar(cut.sc)}});
   }catch(e){console.warn('Soft shadows:',e);sets=null;}
@@ -5223,7 +5231,9 @@ function setsFrame(move){
   if(Math.abs(R.getPixelRatio()-pr)>1e-3)R.setPixelRatio(pr);
   moved=false;balls();
   still=sets.frame(m,move&&!hidden,hidden);
+  if(!checked&&!hidden){checked=true;if(!sets.fine())goPlain();}
 }
+let checked=false;
 // waits for the light of the sets just loaded, so that they are shown finished; not for long on a slow machine
 function lightReady(seq){
   const t0=performance.now();
@@ -5774,7 +5784,7 @@ function onMapChange(){
 
 function boot(){
   showLoading('Loading the 3D viewer','Connecting');
-  Promise.all([PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)),PC.loadScript('sets3d.js?1').catch(()=>{})]).then(()=>{
+  Promise.all([PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)),PC.loadScript('sets3d.js?2').catch(()=>{})]).then(()=>{
     if(!ready){setup();setupSets();ready=true;}
     resize();loadAndBuild();
   }).catch(err=>{

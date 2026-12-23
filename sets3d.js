@@ -19,7 +19,9 @@ const gl=R.getContext();
 if(!R.capabilities.isWebGL2||!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')))return null;
 
 // ------------------------------ shaders ------------------------------
-const COMMON=`precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;
+// A map of depths is read with textureGrad in Windows: Direct3D allows it anywhere in a shader, and textureLod only in some places
+const NEARER=/Windows/.test(navigator.userAgent)?'#define NEARER(m,p) textureGrad(m,p,vec2(0.),vec2(0.))\n':'#define NEARER(m,p) textureLod(m,p,0.)\n';
+const COMMON=NEARER+`precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;
 uniform vec3 uCam;uniform vec4 uCut[3];uniform int uNc,uCorner;   // uCut: normal, towards the side taken away, and offset
 bool removed(vec3 p){if(uNc==0)return false;bool a=false,b=true;for(int k=0;k<uNc;k++){bool r=dot(uCut[k].xyz,p)>uCut[k].w;a=a||r;b=b&&r;}return uCorner==1?b:a;}
 // distance at which the line c+t d leaves the part taken away, where it meets the face k of the cut; -1 if it does not
@@ -38,7 +40,7 @@ const QUAD=`in vec3 position;in vec2 uv;out vec2 vUv;void main(){vUv=uv;gl_Posit
 const val=v=>({value:v}),list=f=>val(Array.from({length:NL},f));
 const U={uCam:val(new V3()),uCut:val([0,1,2].map(()=>new T.Vector4())),uNc:val(0),uCorner:val(0),uOut:val(1),
   uA:val(null),uB:val(null),uF:val(1),uGS:val(null),uDS:val(null),uGA:val(null),uDA:val(null),uPar:val(null),uT:val(null),uTd:val(null),uAcc:val(null),uAtl:val(null),uMap:val(null),
-  uFloor:val(null),uFA:val(null),uFB:val(null),uInv:val(new T.Matrix4()),uL:list(()=>new V3()),uLm:list(()=>new T.Matrix4()),uDir:val(new V3()),uDm:val(new T.Matrix4()),
+  uFloor:val(null),uFA:val(null),uFB:val(null),uInv:val(new T.Matrix4()),uL:list(()=>new V3()),uLm:list(()=>new T.Matrix4()),uDir:val(new V3()),uPos:val(null),uWorld:val(new T.Matrix4()),uDm:val(new T.Matrix4()),
   uC:val(new V3()),uRad:val(40),uZ0:val(-30),uSeed:val(0),uPx:val(1),uSize:val(new T.Vector2(1,1)),uAll:val(new T.Vector2(1,1)),uTaps:val(8),uShowS:val(1),uShowA:val(1),uTr:val(0),uHasT:val(0),
   uK:val(1),uFx:val(0),uBlue:val(new V3()),uRed:val(new V3()),uE:val([0,1,2].map(()=>new V3()))};
 const raw=(vs,fs,p)=>new T.RawShaderMaterial(Object.assign({glslVersion:T.GLSL3,vertexShader:vs,fragmentShader:COMMON+fs,uniforms:U,side:T.DoubleSide},p));
@@ -55,11 +57,11 @@ const mDepth=raw(VERT,`in vec3 vP;out vec4 o;void main(){if(removed(vP))discard;
 // ---- light of the sky: for each direction uDir, with the map of depths uMap, what each point gets (r) of what it would get with nothing in front (g) ----
 const SEEN=`uniform sampler2DShadow uMap;uniform mat4 uDm;uniform vec3 uDir,uC;uniform float uRad,uZ0;
 vec2 seen(vec3 p,vec3 n){float c=dot(n,uDir);if(c<=0.)return vec2(0);float u=uRad/40.;vec3 q=(uDm*vec4(p+n*.10*u,1.)).xyz*.5+.5;
-  float k=q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.?1.:textureLod(uMap,vec3(q.xy,min(q.z-.0012,1.)),0.);return vec2(k*c,c);}
+  float k=q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.?1.:NEARER(uMap,vec3(q.xy,min(q.z-.0012,1.)));return vec2(k*c,c);}
 `;
-const mSkyV=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:COMMON+SEEN+`in vec3 position;in vec3 normal;uniform mat4 modelMatrix;uniform vec2 uSize;out vec2 vS;
-void main(){vS=seen((modelMatrix*vec4(position,1.)).xyz,normalize(normal));gl_PointSize=1.;gl_Position=vec4((vec2(gl_VertexID%${BW},gl_VertexID/${BW})+.5)/uSize*2.-1.,0.,1.);}`,
-  fragmentShader:`precision highp float;in vec2 vS;out vec4 o;void main(){o=vec4(vS,0.,0.);}`,...SUM});
+// uPos: the vertices, one in each point of the texture, with the normal packed in the fourth number (see prepare)
+const mSkyV=raw(QUAD,SEEN+`uniform sampler2D uPos;uniform mat4 uWorld;out vec4 o;void main(){vec4 a=texelFetch(uPos,ivec2(gl_FragCoord.xy),0);vec2 e=vec2(floor(a.w/4096.),mod(a.w,4096.))/2047.-1.;
+  vec3 n=vec3(e,1.-abs(e.x)-abs(e.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);o=vec4(seen((uWorld*vec4(a.xyz,1.)).xyz,normalize(n)),0.,0.);}`,SUM);
 // places of the small texture: a quarter for the floor and one for the face of each cut, over a square of side 2h
 const PLACE=`vec3 place(vec2 uv,out vec3 n,out int k){ivec2 q=ivec2(uv*2.);k=q.x+2*q.y;vec2 s=fract(uv*2.)*2.-1.;
   if(k==0){n=vec3(0,0,1);return vec3(uC.xy+s*uRad*2.6,uZ0);}
@@ -75,7 +77,7 @@ const mFade=raw(QUAD,`uniform sampler2D uA,uB;uniform float uF;out vec4 o;void m
 const LAMP=`uniform sampler2DShadow uAtl;uniform mat4 uLm[16];uniform vec3 uL[16];
 float reach(int i,vec3 p){vec3 q=(uLm[i]*vec4(p,1.)).xyz*.5+.5;if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.)return 1.;   // does the point i of the lamp reach p
   vec2 c=vec2(float(i%4),float(i/4)),e=(i%2==0?vec2(1.):vec2(1.,-1.))*.7/TILE;float z=min(q.z-.0014*TEX,1.);
-  return .5*(textureLod(uAtl,vec3((c+clamp(q.xy+e,1./TILE,1.-1./TILE))/4.,z),0.)+textureLod(uAtl,vec3((c+clamp(q.xy-e,1./TILE,1.-1./TILE))/4.,z),0.));}
+  return .5*(NEARER(uAtl,vec3((c+clamp(q.xy+e,1./TILE,1.-1./TILE))/4.,z))+NEARER(uAtl,vec3((c+clamp(q.xy-e,1./TILE,1.-1./TILE))/4.,z)));}
 `;
 const DEF=`#define TILE ${TILE}.\n#define TEX ${(1024/TILE).toFixed(4)}\n`;
 const mFloor=raw(QUAD,DEF+LAMP+`uniform vec3 uC;uniform float uRad,uZ0;in vec2 vUv;out vec4 o;void main(){vec3 p=vec3(uC.xy+(vUv*2.-1.)*uRad*2.6,uZ0);float s=0.;
@@ -171,7 +173,7 @@ const flat=keep(FL,FL,LIN);
 // ------------------------------ sets ------------------------------
 const none=new T.BufferGeometry(),qScene=new T.Scene(),quad=new T.Mesh(new T.PlaneGeometry(2,2),mShow),qCam=new T.Camera(),lc=new T.PerspectiveCamera(),oc=new T.OrthographicCamera(-1,1,1,-1,0,1);
 quad.frustumCulled=false;qScene.add(quad);
-const holder=()=>{const m=new T.Mesh(none,mWall),p=new T.Points(none,mSkyV),s=new T.Scene(),q=new T.Scene();[m,p].forEach(x=>{x.frustumCulled=false;x.matrixAutoUpdate=false;});s.add(m);q.add(p);s.autoUpdate=q.autoUpdate=false;return{m,p,s,q,src:null,sky:null,turn:1};};
+const holder=()=>{const m=new T.Mesh(none,mWall),s=new T.Scene();m.frustumCulled=false;m.matrixAutoUpdate=false;s.add(m);s.autoUpdate=false;return{m,s,src:null,sky:null,pos:null,turn:1};};
 const safe=holder(),asym=holder();
 // The surface with one vertex for each point of space (the files repeat them) and smooth normals: the mean of those of the
 // triangles around, averaged again with their neighbours, but not across an edge
@@ -192,18 +194,21 @@ function prepare(g){
     for(let f=0;f<ix.length;f+=3){const a=3*ix[f],c=3*ix[f+1],d=3*ix[f+2];add(a,c);add(c,d);add(d,a);}n=s;unit();}
   if(vol<0)for(let i=0;i<n.length;i++)n[i]=-n[i];   // the normals turn outwards
   const r=new T.BufferGeometry();r.setAttribute('position',new T.BufferAttribute(P,3));r.setAttribute('normal',new T.BufferAttribute(n,3));r.setIndex(new T.BufferAttribute(ix,1));
-  const q=new T.BufferGeometry();q.setAttribute('position',r.attributes.position);q.setAttribute('normal',r.attributes.normal);
+  const h=Math.ceil(N/BW),t=new Float32Array(4*BW*h);
+  for(let i=0;i<N;i++){const a=n[3*i],b=n[3*i+1],c=n[3*i+2],l=Math.abs(a)+Math.abs(b)+Math.abs(c)||1;let u=a/l,v=b/l;if(c<0){const w=u;u=(1-Math.abs(v))*(w>=0?1:-1);v=(1-Math.abs(w))*(v>=0?1:-1);}
+    t[4*i]=P[3*i];t[4*i+1]=P[3*i+1];t[4*i+2]=P[3*i+2];t[4*i+3]=Math.round((u+1)*2047)*4096+Math.round((v+1)*2047);}
+  const q=new T.DataTexture(t,BW,h,T.RGBAFormat,T.FloatType,undefined,undefined,undefined,T.NearestFilter,T.NearestFilter);q.generateMipmaps=false;q.unpackAlignment=4;q.needsUpdate=true;
   return{r,q,turn:vol>0?1:-1,n:N};
 }
 function sync(){   // the sets of the scene as they are now; false while there is none
   const G=o.layers(),b=o.box();if(!G||!b)return false;
   [[safe,G.safe,U.uBlue],[asym,G.asym,U.uRed]].forEach(([h,g,u])=>{
     const s=g.children[0]||null;if(h.src===s)return;
-    if(h.sky){h.m.geometry.dispose();h.p.geometry.dispose();drop([h.sky.sum,h.sky.a,h.sky.b,h.sky.c]);}
-    h.src=s;h.sky=null;h.m.geometry=h.p.geometry=none;fresh=dirty=true;lit=false;job=0;lampLeft=NL;acc=0;
+    if(h.sky){h.m.geometry.dispose();h.pos.dispose();drop([h.sky.sum,h.sky.a,h.sky.b,h.sky.c]);}
+    h.src=s;h.sky=h.pos=null;h.m.geometry=none;fresh=dirty=true;lit=false;job=0;lampLeft=NL;acc=0;
     if(!s)return;
-    const v=prepare(s.geometry);h.m.geometry=v.r;h.p.geometry=v.q;h.turn=v.turn;h.sky=keep(BW,Math.ceil(v.n/BW));
-    s.updateWorldMatrix(true,false);[h.m,h.p].forEach(x=>{x.matrix.copy(s.matrixWorld);x.matrixWorld.copy(s.matrixWorld);});
+    const v=prepare(s.geometry);h.m.geometry=v.r;h.pos=v.q;h.turn=v.turn;h.sky=keep(BW,Math.ceil(v.n/BW));
+    s.updateWorldMatrix(true,false);h.m.matrix.copy(s.matrixWorld);h.m.matrixWorld.copy(s.matrixWorld);U.uWorld.value.copy(s.matrixWorld);
     u.value.set(s.material.color.r,s.material.color.g,s.material.color.b);   // the colours of the page
     U.uC.value.copy(b.min).add(b.max).multiplyScalar(.5);U.uRad.value=.51*b.min.distanceTo(b.max);U.uZ0.value=b.min.z-.05*U.uRad.value;
   });
@@ -229,7 +234,7 @@ const kept=()=>[safe,asym].filter(h=>h.sky);
 function skyStep(i){
   if(!i)kept().map(h=>h.sky).concat(flat).forEach(k=>{R.setRenderTarget(k.sum);R.clear();});
   lookFrom(skyDir(i,U.uDir.value),U.uDm.value);R.setRenderTarget(rtM);R.clear();solid();
-  kept().forEach(h=>{U.uSize.value.set(h.sky.w,h.sky.h);R.setRenderTarget(h.sky.sum);R.render(h.q,qCam);});
+  kept().forEach(h=>{U.uPos.value=h.pos;full(mSkyV,h.sky.sum);});
   full(mSkyF,flat.sum);
 }
 let fade=1,fadeT=0;
@@ -296,5 +301,7 @@ function frame(moved,move,hidden){
   if(acc<SAMPLES){draw(1,acc,acc?halton(acc,2)-.5:0,acc?halton(acc,3)-.5:0,20,acc>0);acc++;}
   show(acc,acc<2);return end(acc>=SAMPLES);
 }
-return{frame,get lit(){return lit;},get state(){return{acc,lampLeft,job,dirty,lit,fade,K,mpx,W,H};},set speed(k){K=k;}};
+// whether the shaders could be prepared; asked when there is a picture
+const fine=()=>!gl.isContextLost()&&!R.info.programs.some(p=>p.diagnostics&&p.diagnostics.runnable===false);
+return{frame,fine,get lit(){return lit;},get state(){return{acc,lampLeft,job,dirty,lit,fade,K,mpx,W,H};},set speed(k){K=k;}};
 };
