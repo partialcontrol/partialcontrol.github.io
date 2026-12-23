@@ -12,7 +12,8 @@
 // The picture. Each set is drawn once, and only the normal, the light of the sky and the depth of its nearest wall are kept
 // (rtS and rtR). Then the light is put on what is seen, once for each point of the screen (rtC). The faces of a cut do not
 // depend on the point of view either: the section of the sets by each plane is a texture (cuts), found when the cut changes.
-// Every wall behind the plane adds +1 or -1 to it, and where the sum is not zero that place of the plane is inside the set.
+// Every wall behind the plane adds +1 or -1 to it, and where the sum is not zero that place of the plane is inside the set. The
+// texture keeps how much of each of its points is inside, from eight such sums, so that the edges are sharp when they are seen from near.
 //
 // Sharpness. The lines of sight of each picture are shifted by less than a point of the screen, each time to another place, and
 // the picture is joined to the ones before it (rtH). When the scene turns, these are first carried to where their points are
@@ -47,7 +48,7 @@ void main(){vP=position*uPut.w+uPut.xyz;int i=gl_VertexID;vN=unfold(normal.xy);v
   vec2 a=texelFetch(uSky,ivec2(i%${BW},i/${BW}),0).rg;vO=mix(a.r,a.g,uF);gl_Position=uMVP*vec4(position,1.);}`;
 const QUAD=`in vec3 position;in vec2 uv;out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const val=v=>({value:v}),list=f=>val(Array.from({length:NL},f));
-const U={uCam:val(new V3()),uCut:val([0,1,2].map(()=>new V4())),uNc:val(0),uCorner:val(0),uOut:val(1),uMVP:val(new M4()),uPut:val(new V4(0,0,0,1)),uSky:val(null),uF:val(1),uSec0:val(null),uSec1:val(null),uSec2:val(null),uReg:val([0,1,2].map(()=>new V4())),
+const U={uCam:val(new V3()),uCut:val([0,1,2].map(()=>new V4())),uNc:val(0),uCorner:val(0),uOut:val(1),uMVP:val(new M4()),uPut:val(new V4(0,0,0,1)),uSky:val(null),uF:val(1),uSec0:val(null),uSec1:val(null),uSec2:val(null),uReg:val([0,1,2].map(()=>new V4())),uFull:val([1,1,1]),
   uGS:val(null),uDS:val(null),uGA:val(null),uDA:val(null),uT:val(null),uTd:val(null),uAcc:val(null),uAtl:val(null),uMap:val(null),uFloor:val(null),uFlat:val(null),
   uL:list(()=>new V3()),uLm:list(()=>new M4()),uLa:list(()=>new M4()),uTurn:val(0),uMany:val(8),uSide:val(new V4()),uDir:val(new V3()),uPos:val(null),uWorld:val(new M4()),uDm:val(new M4()),
   uC:val(new V3()),uRad:val(40),uZ0:val(-30),uSeed:val(0),uPx:val(1),uSize:val(new V2(1,1)),uAll:val(new V2(1,1)),uShowS:val(1),uShowA:val(1),uTr:val(0),uHasT:val(0),
@@ -66,9 +67,9 @@ void wall(){vec3 n=vN,g=cross(dFdx(vP),dFdy(vP));float l=inversesqrt(dot(n,n)),m
 // of each: vertices with one normal or with two, and which side of the triangles looks outwards
 const walls=fs=>[false,true].map(two=>[T.FrontSide,T.BackSide].map(side=>raw(VERTN(two),WALL+fs,{side}))),mWhole=walls('void main(){wall();}'),mCut=walls('void main(){if(removed(vP))discard;wall();}');
 const mDepth=[raw(VERT,'out vec4 o;void main(){o=vec4(1.);}',{colorWrite:false}),raw(VERT,'in vec3 vP;out vec4 o;void main(){if(removed(vP))discard;o=vec4(1.);}',{colorWrite:false})];
-// the sections: sum over the walls behind the plane, for the safe set (r) and the asymptotic one (g), and what is kept of it: 1 inside, 0 outside
+// the sections: sum over the walls behind the plane, for the safe set (r) and the asymptotic one (g), and what each sum adds to the texture that is kept, where it is inside
 const mCount=['s,0.','0.,s'].map(c=>raw(VERT,`uniform float uOut;out vec4 o;void main(){float s=gl_FrontFacing==(uOut>0.)?-1.:1.;o=vec4(${c},0.,0.);}`,SUM));
-const mSection=raw(QUAD,`uniform sampler2D uAcc;out vec4 o;void main(){o=vec4(step(.5,texelFetch(uAcc,ivec2(gl_FragCoord.xy),0).rg),0.,1.);}`,FREE);
+const mSection=raw(QUAD,`uniform sampler2D uAcc;out vec4 o;void main(){o=vec4(step(.5,texelFetch(uAcc,ivec2(gl_FragCoord.xy),0).rg)*${1/8},0.,1.);}`,SUM);
 
 // ---- light of the sky: for each direction uDir, with the map of depths uMap, what each point gets (r) of what it would get with nothing in front (g) ----
 const SEEN=`uniform sampler2DShadow uMap;uniform mat4 uDm;uniform vec3 uDir,uC;uniform float uRad,uZ0;
@@ -103,7 +104,7 @@ const mFloor=raw(QUAD,LAMP+`uniform vec3 uC;uniform float uRad,uZ0;uniform int u
 
 // ---- the light on what is seen. The result: the colour and the distance (negative for trajectories and names, 3e4 where there is nothing) ----
 // uMany is 8 always: Direct3D takes seconds to prepare a loop when it knows its length, because it writes it out turn by turn
-const MAIN=`in vec2 vUv;out vec4 o;uniform sampler2D uGS,uDS,uGA,uDA,uT,uTd,uFloor,uFlat,uSec0,uSec1,uSec2;uniform vec4 uReg[3];uniform vec3 uRayO,uRayX,uRayY,uC,uBlue,uRed,uE[3];uniform float uRad,uZ0,uSeed,uPx,uF;uniform sampler2DShadow uAtl;uniform mat4 uLa[16];uniform vec4 uSide;uniform int uTurn,uMany;
+const MAIN=`in vec2 vUv;out vec4 o;uniform sampler2D uGS,uDS,uGA,uDA,uT,uTd,uFloor,uFlat,uSec0,uSec1,uSec2;uniform vec4 uReg[3];uniform float uFull[3];uniform vec3 uRayO,uRayX,uRayY,uC,uBlue,uRed,uE[3];uniform float uRad,uZ0,uSeed,uPx,uF;uniform sampler2DShadow uAtl;uniform mat4 uLa[16];uniform vec4 uSide;uniform int uTurn,uMany;
 uniform vec2 uSize,uAll,uNf;uniform int uShowS,uShowA,uTr,uHasT;
 #define TX(s) texelFetch(s,ivec2(gl_FragCoord.xy),0)
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -115,15 +116,16 @@ float grain(vec3 p,float e){vec3 k=1.-smoothstep(vec3(.9),vec3(1.7),e*vec3(6.,13
 const vec3 KEY=vec3(.867,.933,1.)*.95,FILL=vec3(.6,.667,.8)*.3,RIM=vec3(.6,.733,.933)*.3,SKYC=vec3(.667,.733,.867)*.35,LOW=vec3(.4,.467,.533)*.35;
 const vec3 L=vec3(.6097,-.2710,.7452),F=vec3(-.5959,.6810,.4257),B=vec3(-.5657,-.4243,-.7071),BACK=vec3(.855,.880,.913);
 const float SHINE=26.,SPEC=.12;
-// the light of the lamp on a face with the normal n: eight of its points in each picture and the other eight in the next one, or four of them if the
-// sets are veils. uLa: from the scene to the maps
+// the light of the lamp on a face with the normal n: each picture uses eight of its points, or four if the sets are veils, not the same ones in
+// neighbouring points of the screen nor in the next picture. uLa: from the scene to the maps
 float lamp(vec3 p,vec3 n){float c=dot(n,L),s=0.;if(c<-.045)return 0.;p+=n*(.10*TEX/40.)*uRad;
 #ifdef VEIL
   const int m=4;
 #else
   const int m=2;
 #endif
-  for(int j=0;j<2*uMany/m;j++){int i=m*j+uTurn%m;vec3 q=(uLa[i]*vec4(p,1.)).xyz;s+=NEARER(uAtl,vec3(q.xy+((j&1)==0?uSide.xy:uSide.zw),q.z));}
+  ivec2 g=ivec2(gl_FragCoord.xy);int o=(g.x+g.y*(m/2)+uTurn)%m;
+  for(int j=0;j<2*uMany/m;j++){int i=m*j+o;vec3 q=(uLa[i]*vec4(p,1.)).xyz;s+=NEARER(uAtl,vec3(q.xy+((j&1)==0?uSide.xy:uSide.zw),q.z));}
   return s*float(m)/16.*(c>.045?c:(c+.045)*(c+.045)/.18);}
 vec3 film(vec3 c){c*=1.1/.6;c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;
   c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
@@ -138,8 +140,8 @@ vec3 clay(vec3 col,vec3 p,vec3 n,float s,float open){vec3 x=col*(.88+.2*grain((p
 vec3 lin(vec3 s){return mix(s/12.92,pow((s+.055)/1.055,vec3(2.4)),step(.04045,s));}
 `+UNFOLD+PLACE+`
 float kept(int k,vec3 p){vec2 a=textureLod(uFlat,where_(k,p),0.).rg;return mix(a.r,a.g,uF);}
-// whether the place s of the plane k is inside the safe set (r) and the asymptotic one (g)
-vec2 inside(int k,vec2 s){s=(s-uReg[k].xy)*uReg[k].zw;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.)return vec2(0);return (k==0?textureLod(uSec0,s,0.):k==1?textureLod(uSec1,s,0.):textureLod(uSec2,s,0.)).rg;}
+// how much of the place s of the plane k is inside the safe set (r) and the asymptotic one (g)
+vec2 inside(int k,vec2 s){s=(s-uReg[k].xy)*uReg[k].zw;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.)return vec2(0);return (k==0?textureLod(uSec0,s,0.):k==1?textureLod(uSec1,s,0.):textureLod(uSec2,s,0.)).rg*uFull[k];}
 // id: 0 the floor, 1 and 2 the wall of the safe set and of the asymptotic one, 3 and 4 the face of the cut k; g: normal and light of the sky of a wall
 vec3 shade(int id,float t,vec4 g,int k,vec3 d){vec3 p=uCam+d*t,v=-d;
   if(id<0)return BACK;
@@ -151,14 +153,14 @@ vec3 shade(int id,float t,vec4 g,int k,vec3 d){vec3 p=uCam+d*t,v=-d;
   if(!cap)return wall(id==1?uBlue:uRed,id==1?vec3(1):vec3(.16,.07,.05),n,v,s,open);
   // the rim of the face of the cut is rounded: near it the normal leans outwards
   vec2 q=vec2(0),z=onto(k,p);float w=0.,a0=6.2832*hash(gl_FragCoord.xy+uSeed*17.),y=uPx*t,h=min(max(.0065*uRad,1.6*y),40.*uSize.y/900.*y);
-  for(int j=0;j<uMany;j++){float a=a0+2.39996*float(j);vec2 e=sqrt((float(j)+.5)/8.)*vec2(cos(a),sin(a)),i=inside(k,z+e*h);float u=(uShowS==0?i.g:i.r)>.4?0.:1.;q+=u*e;w+=u;}
+  for(int j=0;j<uMany;j++){float a=a0+2.39996*float(j);vec2 e=sqrt((float(j)+.5)/8.)*vec2(cos(a),sin(a)),i=inside(k,z+e*h);float u=(uShowS==0?i.g:i.r)>.45?0.:1.;q+=u*e;w+=u;}
   float l=length(q);if(l>1e-3){vec3 a=axis(n);m=normalize(n+(a*q.x+cross(n,a)*q.y)/l*1.1*min(1.,w*.275));}
   return clay(id==3?vec3(.40,.60,.88):vec3(.90,.27,.14),p,m,max(dot(m,L),0.)*(uCorner==1?min(s/max(dot(n,L),.05),1.):1.),uCorner==1?kept(k+1,p):1.);}
 void main(){
   vec3 d=uRayO+vUv.x*uRayX+vUv.y*uRayY,K=vec3(0),c;float len=length(d);d/=len;
   vec4 gb=TX(uGS),gr=TX(uGA);float zb=TX(uDS).r,zr=TX(uDA).r,tb=1e9,tr=1e9,tg=1e9,tt=1e9,ka=0.;int ib=1,ir=2,k;
   if(zb<1.)tb=len*uNf.x/(uNf.y-zb);if(zr<1.)tr=len*uNf.x/(uNf.y-zr);
-  float tc=capT(uCam,d,k);vec2 in_=tc>0.?inside(k,onto(k,uCam+d*tc)):vec2(0);bool iB=in_.r>.4&&uShowS==1&&tc<tb+.05,iR=in_.g>.4&&uShowA==1&&tc<tr+.05;
+  float tc=capT(uCam,d,k);vec2 in_=tc>0.?inside(k,onto(k,uCam+d*tc)):vec2(0);bool iB=in_.r>.45&&uShowS==1&&tc<tb+.05,iR=in_.g>.45&&uShowA==1&&tc<tr+.05;
   if(iR){tr=tc-1e-3;ir=4;}else if(iB&&tr>tc)tr=1e9;else tr-=.055;   // the red surface runs along the blue one and is taken a hair nearer
   if(iB){tb=tc;ib=3;}
   if(d.z<0.&&uCam.z>uZ0){tg=(uZ0-uCam.z)/d.z;if(length(uCam.xy+d.xy*tg-uC.xy)>2.5*uRad)tg=1e9;}
@@ -181,7 +183,7 @@ const mShade=['','#define VEIL\n'].map(d=>raw(QUAD,LAMP.slice(0,LAMP.indexOf('un
 // ---- the new picture joined to the ones before it ----
 // uJ: shift of the lines of sight, in points of the picture; uMode: 0, there is nothing before; 1, something moves; 2, all is still.
 // The fourth number of the result says how many pictures it is worth
-const mBlend=raw(QUAD,`out vec4 o;uniform sampler2D uCol,uWas,uHis;uniform mat4 uVPP;uniform vec3 uCamP,uRayO,uRayX,uRayY;uniform vec2 uSize,uSizeP,uAll,uJ,uJP;uniform int uMode;uniform float uMax,uRad,uGate;
+const mBlend=raw(QUAD,`out vec4 o;uniform sampler2D uCol,uWas,uHis;uniform mat4 uVPP;uniform vec3 uCamP,uRayO,uRayX,uRayY;uniform vec2 uSize,uSizeP,uAll,uJ,uJP;uniform int uMode,uTr;uniform float uMax,uRad,uGate;
 #define AT(x,y) texelFetch(uCol,ivec2(x,y),0)
 // the new picture at q, a place between its points
 vec3 soft(vec2 q){q-=.5;vec2 f=fract(q);ivec2 m=ivec2(uSize)-1,a=ivec2(floor(q)),b=min(a+1,m);a=max(a,0);return mix(mix(AT(a.x,a.y).rgb,AT(b.x,a.y).rgb,f.x),mix(AT(a.x,b.y).rgb,AT(b.x,b.y).rgb,f.x),f.y);}
@@ -200,9 +202,10 @@ void main(){
   vec4 n[8];n[0]=AT(a.x,i.y);n[1]=AT(b.x,i.y);n[2]=AT(i.x,a.y);n[3]=AT(i.x,b.y);
   vec4 lo=min(c,min(min(n[0],n[1]),min(n[2],n[3]))),hi=max(c,max(max(n[0],n[1]),max(n[2],n[3])));vec3 w=hi.rgb-lo.rgb;
   if(lo.a>2.9e4){o=vec4(c.rgb,uMax);return;}   // nothing but the background
-  if(lo.a>0.&&hi.a<2.9e4&&max(w.r,max(w.g,w.b))<.04){   // no edge near, neither now nor in the last picture: most points are so
+  float g=.01+.05*c.g;   // a difference that is hardly seen
+  if(lo.a>0.&&hi.a<2.9e4&&max(w.r,max(w.g,w.b))<2.*g){   // no edge near, neither now nor in the last picture: most points are so
     d=moved(vec2(i),c.a,P);vec2 p=uv+d.xy;if(d.z>0.&&min(p.x,p.y)>0.&&max(p.x,p.y)<1.){
-      vec4 h=textureLod(uHis,p,0.);w=abs(h.rgb-c.rgb);if(max(w.r,max(w.g,w.b))<.04){float t=min(h.a,uMax);o=vec4(mix(h.rgb,c.rgb,k/(t+k)),t+k);return;}}}
+      vec4 h=textureLod(uHis,p,0.);w=h.rgb-c.rgb;if(max(abs(w.r),max(abs(w.g),abs(w.b)))<g){float t=min(h.a,uMax);if(uTr==1)w=clamp(w,-.012,.012);o=vec4(c.rgb+w*t/(t+k),t+k);return;}}}   // (behind a veil something else is seen, that has moved in another way)
   // The nearest thing round this place, and its point (at): a line before anything else, and this point if it is on a line. Mean, spread and limits of the colours round it
   n[4]=AT(a.x,a.y);n[5]=AT(b.x,a.y);n[6]=AT(a.x,b.y);n[7]=AT(b.x,b.y);
   vec3 s1=c.rgb,s2=c.rgb*c.rgb,m1=c.rgb,m2=c.rgb;float near=c.a<0.?-c.a-1e4:c.a,far=min(c.a,0.);int at=8;
@@ -246,8 +249,8 @@ const keep=(w,h,p)=>({w,h,sum:target(w,h),two:twoTarget(w,h,p),spare:twoTarget(w
 // until the light has been found, everything gets it whole
 function bright(k){const c=R.getClearColor(new T.Color()),a=R.getClearAlpha();R.setClearColor(0xffffff,1);R.setRenderTarget(k.two);R.clear();R.setRenderTarget(null);R.setClearColor(c,a);}
 const flat=keep(FL,FL,LIN);
-// the sections of the sets by the planes of the cuts. reg: the part of the plane that the texture covers (see section)
-const cuts=[0,1,2].map(i=>({i,t:null,key:'',n:0,reg:[0,0,0,0]}));let sum=null;
+// the sections of the sets by the planes of the cuts (see section). reg: the part of the plane that the texture covers; n: its points in each direction; m: how many sums it has
+const cuts=[0,1,2].map(i=>({i,t:null,key:'',n:0,m:0,reg:[0,0,0,0]}));let sum=null;
 
 // ------------------------------ sets ------------------------------
 const none=new T.BufferGeometry(),qScene=new T.Scene(),quad=new T.Mesh(new T.PlaneGeometry(2,2),mShow),qCam=new T.Camera(),lc=new T.PerspectiveCamera(),oc=new T.OrthographicCamera(-1,1,1,-1,0,1);
@@ -256,7 +259,7 @@ const holder=()=>{const m=new T.Mesh(none,mShow),s=new T.Scene();m.frustumCulled
 const safe=holder(),asym=holder();
 // The surface as it is drawn: one vertex for each place of space (the files repeat them), or one for each side where it has an edge or is a
 // sheet with no thickness; smooth normals; and the triangles in the order that spares most work to the graphics card
-const PART=window.__part===undefined?.2:window.__part,OPP=-.5;
+const PART=.2,OPP=-.5;   // sides much smaller than the largest one of their place; cosine between sides that look opposite ways
 function prepare(g){
   const p=g.attributes.position.array,x=g.index.array,nV=p.length/3,b=new Int32Array(p.buffer,p.byteOffset,p.length),id=new Int32Array(nV);let z=1;while(z<2*nV)z<<=1;
   const tab=new Int32Array(z).fill(-1),first=new Int32Array(nV);let N=0,F=0,vol=0;
@@ -306,7 +309,7 @@ function prepare(g){
   // Where many places have several sides, as in sets made of thin sheets, a vertex for each one would be too many vertices: two sides that look opposite
   // ways then share one (own: the vertex of each side; one, other: its two sides), since only one of them can be seen, and the sides that are much smaller than
   // the largest one of their place go with that which looks most like them (more: there is one of these, and the triangles take their own normal)
-  const two=!window.__split&&from.length>.35*N0,own=two?new Int32Array(N):null,one=[],other=[],more=[];
+  const two=from.length>.35*N0,own=two?new Int32Array(N):null,one=[],other=[],more=[];
   if(two){const c=(a,b)=>n[3*a]*n[3*b]+n[3*a+1]*n[3*b+1]+n[3*a+2]*n[3*b+2];let i=0;
     for(let v=0;v<N0;v++){const w=[v],m0=one.length;while(i<from.length&&from[i]===v)w.push(N0+i++);if(w.length>1)w.sort((a,b)=>area[b]-area[a]);
       const big=area[w[0]]*PART;
@@ -372,24 +375,29 @@ function skyStep(i){
   kept().forEach(h=>{U.uPos.value=h.pos;full(mSkyV,h.sky.sum);});
   full(mSkyF,flat.sum);
 }
-// The section of the sets by the plane of the cut k. When it is seen from near, the texture covers only the part that is seen, and a
-// little more, and it is found again when that part is left behind or when it is seen from nearer. While the cut is being moved (quick) it has fewer points
-function section(k,version,quick){
+// The section of the sets by the plane of the cut k. When it is seen from very near, the texture covers only the part that is seen, and a little more,
+// and is found again when that part is left behind. The first sum is found at once, with fewer points while the cut is being moved (quick), and the
+// others when the scene is still, one for each picture
+function section(k,version,quick,still){
   const c=cuts[k],q=U.uCut.value[k],n=[q.x,q.y,q.z],C=U.uC.value.toArray(),B=o.box(),lo=B.min.toArray(),hi=B.max.toArray(),a=Math.abs(n[2])>.5?[1,0,0]:[0,0,1],b=[n[1]*a[2]-n[2]*a[1],n[2]*a[0]-n[0]*a[2],n[0]*a[1]-n[1]*a[0]];
-  const dot=(x,y)=>x[0]*y[0]+x[1]*y[1]+x[2]*y[2],half=x=>.505*Math.abs((hi[0]-lo[0])*x[0])+.505*Math.abs((hi[1]-lo[1])*x[1])+.505*Math.abs((hi[2]-lo[2])*x[2]),A=half(a),D=half(b),w=q.w-dot(n,C),e=vp.elements;
-  // the part of the plane that is seen: its limits, and the distance of its nearest point. m: 1 what fits in the screen, more with a margin
+  const dot=(x,y)=>x[0]*y[0]+x[1]*y[1]+x[2]*y[2],half=x=>.505*(Math.abs((hi[0]-lo[0])*x[0])+Math.abs((hi[1]-lo[1])*x[1])+Math.abs((hi[2]-lo[2])*x[2])),A=half(a),D=half(b),w=q.w-dot(n,C),e=vp.elements;
+  // the part of the plane that is seen: its limits along a and b, and the distance of its nearest point. m: 1 what fits in the screen, more with a margin
   const part=m=>{let l=[[-A,-D],[A,-D],[A,D],[-A,D]].map(([u,v])=>[u,v,...[0,1,3].map(i=>{const r=[e[i],e[i+4],e[i+8]];return dot(r,C)+e[i+12]+u*dot(r,a)+v*dot(r,b)+w*dot(r,n);})]);   // u, v and, on the screen, x, y and the distance
     for(const f of[p=>p[4]-.01,p=>m*p[4]+p[2],p=>m*p[4]-p[2],p=>m*p[4]+p[3],p=>m*p[4]-p[3]]){const g=[];l.forEach((p,i)=>{const s=l[(i+1)%l.length],x=f(p),y=f(s);if(x>=0)g.push(p);if((x>=0)!==(y>=0))g.push(p.map((v,j)=>v+(s[j]-v)*x/(x-y)));});l=g;if(!l.length)return null;}
     const u=l.map(p=>p[0]),v=l.map(p=>p[1]);return[Math.min(...u),Math.min(...v),Math.max(...u),Math.max(...v),Math.min(...l.map(p=>p[4]))];};
-  const see=part(1),key=version+n+q.w,N=quick?SEC/2:SEC;let r=c.reg;if(!see)return;
-  const px=2*Math.tan(o.cam.fov*Math.PI/360)/H*see[4],size=r=>Math.max(r[2]-r[0],r[3]-r[1])/N,fits=r[0]<=see[0]+1e-6&&r[1]<=see[1]+1e-6&&r[2]>=see[2]-1e-6&&r[3]>=see[3]-1e-6;
-  if(c.key===key&&fits&&c.n>=N){if(size(r)<.9*px)return;const x=part(1.35);if(size(x)>.75*size(r))return;}
-  r=[-A,-D,A,D];if(size(r)>.6*px){const x=part(1.35);r=x.slice(0,4);}
+  const see=part(1),key=version+n+q.w,N=quick?SEC/2:SEC;if(!see)return;
+  // px: size of a point of the screen there; size: that of a point of the texture
+  const px=2*Math.tan(o.cam.fov*Math.PI/360)/H*see[4],size=r=>Math.max(r[2]-r[0],r[3]-r[1])/N,whole=[-A,-D,A,D],r=c.reg,fits=r[0]<=see[0]+1e-6&&r[1]<=see[1]+1e-6&&r[2]>=see[2]-1e-6&&r[3]>=see[3]-1e-6;
+  const part_=()=>{const x=part(1.35).slice(0,4);return size(x)<.6*size(whole)?x:whole;};
+  if(c.key!==key||!fits||c.n<N||size(r)>3*px&&size(part_())<.6*size(r)){c.key=key;c.n=N;c.m=0;c.reg=size(whole)>2.5*px?part_():whole;}
+  else if(!still||c.m===8)return;
   if(!sum)sum=twoTarget(SEC,SEC,{type:T.HalfFloatType},'RG16F');if(!c.t)c.t=twoTarget(SEC,SEC,LIN);
-  // seen along the normal from the plane itself, that leaves out what is before it
-  const X=2/(r[2]-r[0]),Y=2/(r[3]-r[1]),Z=-1/U.uRad.value,M=new M4().set(a[0]*X,a[1]*X,a[2]*X,-(dot(a,C)+r[0])*X-1,b[0]*Y,b[1]*Y,b[2]*Y,-(dot(b,C)+r[1])*Y-1,n[0]*Z,n[1]*Z,n[2]*Z,-q.w*Z-1,0,0,0,1);
-  [sum,c.t].forEach(t=>{t.scissorTest=false;R.setRenderTarget(t);R.clear();t.viewport.set(0,0,N,N);});R.setRenderTarget(sum);[safe,asym].forEach((h,i)=>{if(!h.src||!(i?o.vis.asym:o.vis.safe))return;U.uOut.value=h.turn;U.uMVP.value.multiplyMatrices(M,h.m.matrixWorld);h.s.overrideMaterial=mCount[i];R.render(h.s,qCam);});
-  U.uAcc.value=sum.texture;full(mSection,c.t);c.key=key;c.reg=r;c.n=N;U['uSec'+k].value=c.t.texture;U.uReg.value[k].set(r[0],r[1],N/SEC/(r[2]-r[0]),N/SEC/(r[3]-r[1]));
+  [sum,c.t].forEach(t=>{t.scissorTest=false;t.viewport.set(0,0,N,N);R.setRenderTarget(t);if(t===sum||!c.m)R.clear();});
+  // seen along the normal from the plane itself, that leaves out what is before it, and shifted by less than a point of the texture
+  const[u0,v0,u1,v1]=c.reg,X=2/(u1-u0),Y=2/(v1-v0),Z=-1/U.uRad.value,sx=c.m?(2*halton(c.m,2)-1)/N:0,sy=c.m?(2*halton(c.m,3)-1)/N:0;
+  const M=new M4().set(a[0]*X,a[1]*X,a[2]*X,-(dot(a,C)+u0)*X-1+sx,b[0]*Y,b[1]*Y,b[2]*Y,-(dot(b,C)+v0)*Y-1+sy,n[0]*Z,n[1]*Z,n[2]*Z,-q.w*Z-1,0,0,0,1);
+  R.setRenderTarget(sum);[safe,asym].forEach((h,i)=>{if(!h.src||!(i?o.vis.asym:o.vis.safe))return;U.uOut.value=h.turn;U.uMVP.value.multiplyMatrices(M,h.m.matrixWorld);h.s.overrideMaterial=mCount[i];R.render(h.s,qCam);});
+  U.uAcc.value=sum.texture;full(mSection,c.t);c.m++;U['uSec'+k].value=c.t.texture;U.uFull.value[k]=8/c.m;U.uReg.value[k].set(u0,v0,N/SEC*X/2,N/SEC*Y/2);
 }
 let fade=1,fadeT=0;
 function publish(now){   // the light that has been found comes in, from the one that is seen now
@@ -426,11 +434,11 @@ function draw(s,mode,most,gate,moving){
   lc.setViewOffset(q.fullWidth,q.fullHeight,q.offsetX+U.uJ.value.x*q.fullWidth/w,q.offsetY-U.uJ.value.y*q.fullHeight/h,q.width,q.height);lc.updateMatrixWorld();
   U.uCam.value.copy(cam.position);U.uPx.value=2*Math.tan(cam.fov*Math.PI/360)/h;U.uSeed.value=shift;{const a=.175*(shift&4?1:-1)/TILE;U.uTurn.value=shift&3;U.uSide.value.set(a,a,a,-a);}U.uNf.value.set(lc.far*lc.near/(lc.far-lc.near),lc.far/(lc.far-lc.near));
   const hasA=v.asym&&!!asym.src,tr=veiled(),hasT=tr||o.others().some(m=>m.visible),wall=k=>{U.uSky.value=k.sky.two.texture;pass(k,(U.uNc.value?mCut:mWhole)[k.two?1:0][k.turn>0?0:1],lc);};
-  for(let k=0;k<U.uNc.value;k++)section(k,[safe.id,asym.id,v.safe,v.asym].join()+' ',mode===1&&moving);
+  for(let k=0;k<U.uNc.value;k++)section(k,[safe.id,asym.id,v.safe,v.asym].join()+' ',mode===1&&moving,mode===2);
   U.uF.value=fade;U.uShowS.value=v.safe?1:0;U.uShowA.value=hasA?1:0;U.uTr.value=tr?1:0;U.uHasT.value=hasT?1:0;
   on(rtS);R.clear();if(v.safe)wall(safe);
   on(rtR);R.clear();if(hasA)wall(asym);
-  if(hasT){on(rtT);R.clear();o.drawOthers(lc,w,h);}
+  if(hasT){on(rtT);R.clear();o.drawOthers(lc,w,h,mode===1);}
   now=1-now;rays(lc.projectionMatrix,lc.matrixWorld);
   U.uGS.value=rtS.texture;U.uDS.value=rtS.depthTexture;U.uGA.value=rtR.texture;U.uDA.value=rtR.depthTexture;U.uT.value=rtT.texture;U.uTd.value=rtT.depthTexture;U.uFlat.value=flat.two.texture;
   on(rtC[now]);quad.material=mShade[tr?1:0];R.render(qScene,qCam);
@@ -442,12 +450,13 @@ function draw(s,mode,most,gate,moving){
 
 // ------------------------------ frames ------------------------------
 let count=0,last=0,busy='',key='',K=o.mobile?1:2,KR=o.mobile?5:8;   // maps of depths per frame, while the picture is being moved or cut (K) and when nobody is touching it (KR)
-// On a slow machine the picture has fewer points while it moves. It loses them after ten slow frames in a row, and gets them back only once, so that the sharpness does not come and go
-const LEVEL=[1,.8,.66,.55,.45];let level=o.mobile?1:0,laps=0,lag=0,ups=0;
+// Where the pictures do not come at the pace of the screen, they have fewer points while the scene moves. It is hardly seen, since they are joined;
+// it is decided after ten pictures or more, and points are given back only once, so that the sharpness does not come and go
+const LEVEL=[1,.8,.66,.55,.45];let level=o.mobile?2:0,laps=0,lag=0,ups=0;
 function pace(dt){
   laps++;lag+=(Math.min(dt,400)-lag)/Math.min(laps,12);
-  if(laps>=10&&lag>42&&level<LEVEL.length-1){level=Math.min(LEVEL.length-1,level+(lag>100?2:1));laps=0;}
-  else if(laps>=90&&lag<19&&level>0&&ups<1){level--;ups++;laps=0;}
+  if(laps>=10&&lag>25&&level<LEVEL.length-1){level=Math.min(LEVEL.length-1,level+(lag>80?2:1));laps=0;}
+  else if(laps>=90&&lag<18&&level>0&&ups<1){level--;ups++;laps=0;}
 }
 // moved: the view or the scene has changed since the last frame; move: something is moving, or was a moment ago; hidden: the
 // picture is not seen yet, and all the time can go to the light. Returns true when the picture is finished
