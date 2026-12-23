@@ -228,7 +228,8 @@ void main(){
   bool seen=line||t>l1-tol&&t<l2+tol;
   // the colours that there were are kept within those that are seen now round this place
   vec4 h=was(p);s1/=9.;vec3 sd=sqrt(max(s2/9.-s1*s1,0.))*(seen?uGate:.6*uGate);m1=max(m1,s1-sd);m2=min(m2,s1+sd);s1=.5*(m1+m2);vec3 v=h.rgb-s1,u=abs(v)/(.5*(m2-m1)+.002);
-  float x=clamp(h.a,0.,!seen?1.:line&&-far-near>.005*near?2.:uMax);   // (few pictures where two lines cross, since each one has moved in its own way)
+  float x=uMax;if(line&&-far-near>.005*near){vec3 Q;x=mix(uMax,2.,smoothstep(.3,1.,length((moved(vec2(y),-far,Q).xy-d.xy)*uAll)));}   // (few pictures where two lines at different distances meet, if each one has moved in its own way on the screen)
+  x=clamp(h.a,0.,seen?x:1.);
   o=vec4(mix(s1+v/max(1.,max(u.x,max(u.y,u.z))),x<3.?mix(soft(q),c.rgb,x/3.):c.rgb,k/(x+k)),x+k);}`,FREE);
 const mShow=raw(QUAD,`out vec4 o;uniform sampler2D uAcc;void main(){vec3 c=clamp(texelFetch(uAcc,ivec2(gl_FragCoord.xy),0).rgb,0.,1.);
   c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);o=vec4(c+(n-.5)/255.,1.);}`,FREE);

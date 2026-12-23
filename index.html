@@ -4915,13 +4915,13 @@ const MAP_CONFIG = {
 // Rössler, Halvorsen and Chua: flows whose trajectories leave Q and go to infinity when chaos ends. Their files are in the
 // folder of the same name of this site. rhs(x,y,z) is the vector field; the uncontrolled trajectory is drawn until it is
 // well outside Q (box). Their safe sets are made of separate sheets, one inside another, and all of them are drawn.
-// start: the interval and the pair of bounds with which each one opens.
+// start: the interval and the pair of bounds with which each one opens. len: how much of the controlled trajectory is drawn at first, in per cent.
 const rk4Of=f=>(x,y,z,h)=>{
   const a=f(x,y,z),b=f(x+h/2*a[0],y+h/2*a[1],z+h/2*a[2]),c=f(x+h/2*b[0],y+h/2*b[1],z+h/2*b[2]),d=f(x+h*c[0],y+h*c[1],z+h*c[2]);
   return[x+h/6*(a[0]+2*b[0]+2*c[0]+d[0]),y+h/6*(a[1]+2*b[1]+2*c[1]+d[1]),z+h/6*(a[2]+2*b[2]+2*c[2]+d[2])];};
 const siteFlow=(name,o)=>{
   const file=(dt,xu)=>name+'/'+name+'_dt'+dt+'_xi'+xu[0]+'_u'+xu[1],B=o.box;
-  return Object.assign({equilibria:()=>null,hasTraj:true,keepAll:true,rk4:rk4Of(o.rhs),
+  return Object.assign({equilibria:()=>null,hasTraj:true,keepAll:true,len:100,rk4:rk4Of(o.rhs),
     dtOptions:o.dt.map(v=>({value:v,label:v})),xuOptions:o.xu.map(p=>({value:p.join(','),label:'('+p.join(', ')+')'})),
     getURLs:(dt,xu)=>({safe:file(dt,xu)+'_safe.drc',asym:file(dt,xu)+'_asym.drc'}),
     trajURL:(dt,xu,i)=>file(dt,xu)+'_traj'+i+'.bin.gz',
@@ -4974,6 +4974,7 @@ function populate(mapKey){
   selDt.innerHTML='';$('selXU').innerHTML='';
   cfg.dtOptions.forEach(o=>{const opt=document.createElement('option');opt.value=o.value;opt.textContent=o.label;selDt.appendChild(opt);});
   if(cfg.start)selDt.value=cfg.start[0];
+  $('len').value=cfg.len||10;
   fillXU(mapKey);
 }
 function panelInfo(mapKey){
@@ -5790,7 +5791,7 @@ function onMapChange(){
 
 function boot(){
   showLoading('Loading the 3D viewer','Connecting');
-  Promise.all([PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)),PC.loadScript('sets3d.js?9').catch(()=>{})]).then(()=>{
+  Promise.all([PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)),PC.loadScript('sets3d.js?10').catch(()=>{})]).then(()=>{
     if(!ready){setup();setupSets();if(lean&&!sets){goPlain();return;}ready=true;}
     resize();loadAndBuild();
   }).catch(err=>{
@@ -5849,7 +5850,7 @@ ${G.lines(["x'=bz","y'=cx+bz","z'=1+y-az^2"])}
 `<p>The flow is turned into a map: ${g("f(q)","f(q)")} is the point reached from ${g("q","q")} after a time ${g("\\Delta t="+dt,"Δt = "+dt)}. Once every ${DT} the state receives a disturbance and a correction,</p>`;
   const traj=cfg.isMap?
 `<p><b>Controlled trajectory</b> and <b>Uncontrolled trajectory</b> draw orbits as points, red with control and black without it, one point per control step, joined by faint lines that only show the order. They are computed here: ${g("n","n")} iterations, the disturbance and, in the controlled orbit, the smallest control that returns the point inside the blue surface. The round arrows draw a new orbit and <b>Length</b> sets how much of the controlled one is drawn.</p>`:
-`<p><b>Controlled trajectory</b> (amber) was computed in advance with these bounds. Every ${DT} the control puts the state back in the safe set${cfg.box?", at a point chosen at random among those within reach":""}: zoom in and the corrections appear as small jumps of the thread. It keeps returning to the same places, so only its first part is drawn; <b>Length</b> sets how much. <b>Uncontrolled trajectory</b> (black) has the same kind of disturbance and no control; it is integrated here and ${SYS.end}. The round arrows draw a new one.</p>`;
+`<p><b>Controlled trajectory</b> (amber) was computed in advance with these bounds. Every ${DT} the control puts the state back in the safe set${cfg.box?", at a point chosen at random among those within reach":""}: zoom in and the corrections appear as small jumps of the thread. ${cfg.len?"All of it is drawn, 300 controls; <b>Length</b> shortens it.":"It keeps returning to the same places, so only its first part is drawn; <b>Length</b> sets how much."} <b>Uncontrolled trajectory</b> (black) has the same kind of disturbance and no control; it is integrated here and ${SYS.end}. The round arrows draw a new one.</p>`;
   return{title:"Guide: "+SYS.title,html:`<h3>The system on screen</h3>
 ${SYS.what}
 <h3>The control problem</h3>
