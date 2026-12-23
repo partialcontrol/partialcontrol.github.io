@@ -40,14 +40,16 @@ float capT(vec3 c,vec3 d,out int k_){k_=-1;if(uNc==0)return -1.;float a=0.,b=1e9
 const UNFOLD=`vec3 unfold(vec2 e){vec3 n=vec3(e,1.-abs(e.x)-abs(e.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);return normalize(n);}
 `;
 const VERT=`in vec3 position;uniform mat4 uMVP;uniform vec4 uPut;out vec3 vP;void main(){vP=position*uPut.w+uPut.xyz;gl_Position=uMVP*vec4(position,1.);}`;
-// the same with the normal, and the light of the sky kept for each vertex, which passes from r to g as uF goes from 0 to 1
-const VERTN=UNFOLD+`in vec3 position;in vec2 normal;uniform mat4 uMVP;uniform vec4 uPut;uniform sampler2D uSky;uniform float uF;out vec3 vP,vN;out float vO;
-void main(){vP=position*uPut.w+uPut.xyz;vN=unfold(normal);vec2 a=texelFetch(uSky,ivec2(gl_VertexID%${BW},gl_VertexID/${BW}),0).rg;vO=mix(a.r,a.g,uF);gl_Position=uMVP*vec4(position,1.);}`;
+// The same with the normal, and the light of the sky, which passes from r to g as uF goes from 0 to 1. A vertex may have two normals, one for
+// each side of a thin sheet, with the light of each one: the side that looks to the viewer is taken. vE: 1 if other sides meet there as well
+const VERTN=two=>UNFOLD+`in vec3 position;in vec${two?4:2} normal;uniform vec3 uCam;uniform mat4 uMVP;uniform vec4 uPut;uniform sampler2D uSky;uniform float uF;out vec3 vP,vN;out float vO,vE;
+void main(){vP=position*uPut.w+uPut.xyz;int i=gl_VertexID;vN=unfold(normal.xy);vE=0.;${two?`i*=2;vec3 b=unfold(normal.zw),v=uCam-vP;if(dot(b,v)>dot(vN,v)){vN=b;i++;}vE=float(int(round(normal.x*32767.))&1);`:''}
+  vec2 a=texelFetch(uSky,ivec2(i%${BW},i/${BW}),0).rg;vO=mix(a.r,a.g,uF);gl_Position=uMVP*vec4(position,1.);}`;
 const QUAD=`in vec3 position;in vec2 uv;out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const val=v=>({value:v}),list=f=>val(Array.from({length:NL},f));
 const U={uCam:val(new V3()),uCut:val([0,1,2].map(()=>new V4())),uNc:val(0),uCorner:val(0),uOut:val(1),uMVP:val(new M4()),uPut:val(new V4(0,0,0,1)),uSky:val(null),uF:val(1),uSec0:val(null),uSec1:val(null),uSec2:val(null),uReg:val([0,1,2].map(()=>new V4())),
   uGS:val(null),uDS:val(null),uGA:val(null),uDA:val(null),uT:val(null),uTd:val(null),uAcc:val(null),uAtl:val(null),uMap:val(null),uFloor:val(null),uFlat:val(null),
-  uL:list(()=>new V3()),uLm:list(()=>new M4()),uOdd:val(1),uDir:val(new V3()),uPos:val(null),uWorld:val(new M4()),uDm:val(new M4()),
+  uL:list(()=>new V3()),uLm:list(()=>new M4()),uLa:list(()=>new M4()),uHalf:val(0),uSide:val(new V4()),uDir:val(new V3()),uPos:val(null),uWorld:val(new M4()),uDm:val(new M4()),
   uC:val(new V3()),uRad:val(40),uZ0:val(-30),uSeed:val(0),uPx:val(1),uSize:val(new V2(1,1)),uAll:val(new V2(1,1)),uShowS:val(1),uShowA:val(1),uTr:val(0),uHasT:val(0),
   uRayO:val(new V3()),uRayX:val(new V3()),uRayY:val(new V3()),uNf:val(new V2()),uCol:val(null),uWas:val(null),uHis:val(null),uVPP:val(new M4()),uCamP:val(new V3()),
   uSizeP:val(new V2(1,1)),uJ:val(new V2()),uJP:val(new V2()),uMode:val(0),uMax:val(1),uGate:val(1.5),uBlue:val(new V3()),uRed:val(new V3()),uE:val([0,1,2].map(()=>new V3()))};
@@ -57,12 +59,12 @@ const FREE={depthTest:false,depthWrite:false},SUM=Object.assign({blending:T.Cust
 // ---- the walls ----
 // Normal (two numbers, folded on an octahedron) and light of the sky. At an edge, the normal of the triangle and not the mean of both sides.
 // Only the outer side of the walls can be seen, since the faces of the cuts close them: the triangles that turn their back are left out
-const WALL=`in vec3 vP,vN;in float vO;out vec4 o;
-void wall(){vec3 n=normalize(vN),g=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(g,uCam-vP)<0.)g=-g;float k=dot(n,g);
-  if(k>.45)n=normalize(mix(g,n,smoothstep(.62,.88,k)));   // (less than that is a tiny fold of the surface, better not seen)
-  n/=abs(n.x)+abs(n.y)+abs(n.z);vec2 e=n.z>=0.?n.xy:(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);o=vec4(e*.5+.5,vO,1.);}
+const WALL=`in vec3 vP,vN;in float vO,vE;out vec4 o;
+void wall(){vec3 n=vN,g=cross(dFdx(vP),dFdy(vP));float l=inversesqrt(dot(n,n)),m=inversesqrt(dot(g,g)+1e-30),k=dot(n,g)*l*m,t=k<.45&&vE<.5?1.:smoothstep(.62,.88,k);   // (a triangle that looks elsewhere far from any edge is a tiny fold of the surface, better not seen)
+  n=mix(g*m,n*l,t);n/=abs(n.x)+abs(n.y)+abs(n.z);vec2 e=n.z>=0.?n.xy:(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);o=vec4(e*.5+.5,vO,1.);}
 `;
-const sides=(vs,fs,p)=>[T.FrontSide,T.BackSide].map(side=>raw(vs,fs,Object.assign({side},p))),mWhole=sides(VERTN,WALL+'void main(){wall();}'),mCut=sides(VERTN,WALL+'void main(){if(removed(vP))discard;wall();}');
+// of each: vertices with one normal or with two, and which side of the triangles looks outwards
+const walls=fs=>[false,true].map(two=>[T.FrontSide,T.BackSide].map(side=>raw(VERTN(two),WALL+fs,{side}))),mWhole=walls('void main(){wall();}'),mCut=walls('void main(){if(removed(vP))discard;wall();}');
 const mDepth=[raw(VERT,'out vec4 o;void main(){o=vec4(1.);}',{colorWrite:false}),raw(VERT,'in vec3 vP;out vec4 o;void main(){if(removed(vP))discard;o=vec4(1.);}',{colorWrite:false})];
 // the sections: sum over the walls behind the plane, for the safe set (r) and the asymptotic one (g), and what is kept of it: 1 inside, 0 outside
 const mCount=['s,0.','0.,s'].map(c=>raw(VERT,`uniform float uOut;out vec4 o;void main(){float s=gl_FrontFacing==(uOut>0.)?-1.:1.;o=vec4(${c},0.,0.);}`,SUM));
@@ -90,22 +92,20 @@ const mSkyF=raw(QUAD,SEEN+PLACE+`in vec2 vUv;out vec4 o;void main(){vec3 n;int k
 const mPair=raw(QUAD,`uniform sampler2D uSky,uAcc;uniform float uF;out vec4 o;void main(){ivec2 q=ivec2(gl_FragCoord.xy);vec2 a=texelFetch(uSky,q,0).rg,s=texelFetch(uAcc,q,0).rg;o=vec4(mix(a.r,a.g,uF),s.g>1e-4?s.r/s.g:0.,0.,1.);}`,FREE);
 
 // ---- light of the lamp ----
-// does the point i of the lamp reach p? The map is read a little to one side of p, and in the next picture to the other (s)
 const LAMP=`#define TILE ${TILE}.
 #define TEX ${(1024/TILE).toFixed(4)}
-uniform sampler2DShadow uAtl;uniform mat4 uLm[16];uniform vec3 uL[16];
-float reach(int i,vec3 p,float s){vec3 q=(uLm[i]*vec4(p,1.)).xyz*.5+.5;if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.)return 1.;
+uniform sampler2DShadow uAtl;uniform mat4 uLm[16];
+float reach(int i,vec3 p,float s){vec3 q=(uLm[i]*vec4(p,1.)).xyz*.5+.5;if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.)return 1.;   // does the point i of the lamp reach p
   return NEARER(uAtl,vec3((vec2(float(i%4),float(i/4))+clamp(q.xy+(i%2==0?vec2(1.):vec2(1.,-1.))*(.7*s)/TILE,1./TILE,1.-1./TILE))/4.,min(q.z-.0014*TEX,1.)));}
 `;
 const mFloor=raw(QUAD,LAMP+`uniform vec3 uC;uniform float uRad,uZ0;in vec2 vUv;out vec4 o;void main(){vec3 p=vec3(uC.xy+(vUv*2.-1.)*uRad*2.6,uZ0);float s=0.;
   for(int i=0;i<16;i++)for(int k=0;k<4;k++){float r=sqrt((float(k)+.5)/4.)*uRad*.045,a=float(i)*1.7+2.39996*float(k);s+=reach(i,p+vec3(r*cos(a),r*sin(a),0.),k%2==0?1.:-1.);}o=vec4(s/64.);}`,FREE);
 
 // ---- the light on what is seen. The result: the colour and the distance (negative for trajectories and names, 3e4 where there is nothing) ----
-const MAIN=`in vec2 vUv;out vec4 o;uniform sampler2D uGS,uDS,uGA,uDA,uT,uTd,uFloor,uFlat,uSec0,uSec1,uSec2;uniform vec4 uReg[3];uniform vec3 uRayO,uRayX,uRayY,uC,uBlue,uRed,uE[3];uniform float uRad,uZ0,uSeed,uPx,uF,uOdd;
+const MAIN=`in vec2 vUv;out vec4 o;uniform sampler2D uGS,uDS,uGA,uDA,uT,uTd,uFloor,uFlat,uSec0,uSec1,uSec2;uniform vec4 uReg[3];uniform vec3 uRayO,uRayX,uRayY,uC,uBlue,uRed,uE[3];uniform float uRad,uZ0,uSeed,uPx,uF;uniform sampler2DShadow uAtl;uniform mat4 uLa[16];uniform vec4 uSide;uniform int uHalf;
 uniform vec2 uSize,uAll,uNf;uniform int uShowS,uShowA,uTr,uHasT;
 #define TX(s) texelFetch(s,ivec2(gl_FragCoord.xy),0)
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float lamp(vec3 p,vec3 n){if(dot(n,uL[0])<-.06)return 0.;float s=0.;p+=n*.10*TEX*uRad/40.;for(int i=0;i<16;i++){float c=dot(n,uL[i]);if(c>0.)s+=c*reach(i,p,uOdd);}return s/16.;}
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float grain(vec3 p){return .5*vn(p*6.)+.3*vn(p*13.)+.2*vn(p*27.);}
@@ -113,14 +113,18 @@ float grain(vec3 p){return .5*vn(p*6.)+.3*vn(p*13.)+.2*vn(p*27.);}
 const vec3 KEY=vec3(.867,.933,1.)*.95,FILL=vec3(.6,.667,.8)*.3,RIM=vec3(.6,.733,.933)*.3,SKYC=vec3(.667,.733,.867)*.35,LOW=vec3(.4,.467,.533)*.35;
 const vec3 L=vec3(.6097,-.2710,.7452),F=vec3(-.5959,.6810,.4257),B=vec3(-.5657,-.4243,-.7071),BACK=vec3(.855,.880,.913);
 const float SHINE=26.,SPEC=.12;
+// the light of the lamp on a face with the normal n: eight of its points in each picture, the other eight in the next one. uLa: from the scene to the maps
+float lamp(vec3 p,vec3 n){float c=dot(n,L),s=0.;if(c<-.045)return 0.;p+=n*(.10*TEX/40.)*uRad;
+  for(int j=0;j<8;j++){vec3 q=(uLa[2*j+uHalf]*vec4(p,1.)).xyz;s+=NEARER(uAtl,vec3(q.xy+((j&1)==0?uSide.xy:uSide.zw),q.z));}
+  return s*.125*(c>.045?c:(c+.045)*(c+.045)/.18);}
 vec3 film(vec3 c){c*=1.1/.6;c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;
   c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
-float gloss(vec3 n,vec3 v,vec3 l){vec3 h=normalize(v+l);float c=clamp(dot(n,l),0.,1.),b=clamp(dot(l,h),0.,1.);return c*mix(exp2((-5.55473*b-6.98316)*b),1.,SPEC)*.25*(SHINE*.5+1.)*pow(clamp(dot(n,h),0.,1.),SHINE);}
+float gloss(float c,float nv,float vl){if(c<=0.)return 0.;float r=inversesqrt(2.+2.*vl),b=(1.+vl)*r;return c*mix(exp2((-5.55473*b-6.98316)*b),1.,SPEC)*(.25*(SHINE*.5+1.))*pow(clamp((nv+c)*r,0.,1.),SHINE);}   // c, nv, vl: cosines between normal, light and view
 // shine: strength and colour of the highlights. The asymptotic set is nearly matt: on its narrow sheets, made of small triangles, white
 // highlights jump from one to the next and look like faded paint
-vec3 wall(vec3 col,vec3 shine,vec3 p,vec3 n,vec3 v,float open){float s=lamp(p,n),a=mix(.55,1.,open);
-  vec3 D=KEY*s+a*(mix(LOW,SKYC,.5*n.z+.5)+FILL*max(dot(n,F),0.)+RIM*max(dot(n,B),0.));
-  return film(col*D+shine*(KEY*gloss(n,v,L)*min(s/max(dot(n,L),.05),1.)+a*(FILL*gloss(n,v,F)+RIM*gloss(n,v,B))));}
+vec3 wall(vec3 col,vec3 shine,vec3 p,vec3 n,vec3 v,float open){float s=lamp(p,n),a=mix(.55,1.,open),nv=dot(n,v),k=dot(n,L),f=dot(n,F),b=dot(n,B);
+  vec3 D=KEY*s+a*(mix(LOW,SKYC,.5*n.z+.5)+FILL*max(f,0.)+RIM*max(b,0.));
+  return film(col*D+shine*(KEY*gloss(k,nv,dot(v,L))*min(s/max(k,.05),1.)+a*(FILL*gloss(f,nv,dot(v,F))+RIM*gloss(b,nv,dot(v,B)))));}
 vec3 clay(vec3 col,vec3 p,vec3 n,float s,float open){vec3 x=col*(.88+.2*grain((p-uC)*56./uRad))*(vec3(2.7,2.59,2.43)*s+(uE[0]+n.z*(uE[1]+n.z*uE[2]))*open+.38)*.42;   // light clay, for the faces of the cut
   return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 vec3 lin(vec3 s){return mix(s/12.92,pow((s+.055)/1.055,vec3(2.4)),step(.04045,s));}
@@ -162,44 +166,49 @@ void main(){
   }
   o=vec4(clamp(c,0.,1.),tt<1e8&&ka>.3&&(uTr==1||tt<t)?-tt:min(t,3e4));}
 `;
-const mShade=raw(QUAD,LAMP+MAIN,FREE);
+const mShade=raw(QUAD,LAMP.slice(0,LAMP.indexOf('uniform'))+MAIN,FREE);
 
 // ---- the new picture joined to the ones before it ----
 // uJ: shift of the lines of sight, in points of the picture; uMode: 0, there is nothing before; 1, something moves; 2, all is still.
 // The fourth number of the result says how many pictures it is worth
 const mBlend=raw(QUAD,`out vec4 o;uniform sampler2D uCol,uWas,uHis;uniform mat4 uVPP;uniform vec3 uCamP,uRayO,uRayX,uRayY;uniform vec2 uSize,uSizeP,uAll,uJ,uJP;uniform int uMode;uniform float uMax,uRad,uGate;
-vec3 ycc(vec3 c){return vec3(.25*(c.r+c.b)+.5*c.g,.5*(c.r-c.b),.5*c.g-.25*(c.r+c.b));}
-vec3 rgb(vec3 c){float t=c.x-c.z;return vec3(t+c.y,c.x+c.z,t-c.y);}
-// what there was at p, a place between the points of the screen (Catmull-Rom)
+#define AT(x,y) texelFetch(uCol,ivec2(x,y),0)
+// the new picture at q, a place between its points
+vec3 soft(vec2 q){q-=.5;vec2 f=fract(q);ivec2 m=ivec2(uSize)-1,a=ivec2(floor(q)),b=min(a+1,m);a=max(a,0);return mix(mix(AT(a.x,a.y).rgb,AT(b.x,a.y).rgb,f.x),mix(AT(a.x,b.y).rgb,AT(b.x,b.y).rgb,f.x),f.y);}
+// the last one at p, a place between the points of the screen (Catmull-Rom)
 vec4 was(vec2 p){p*=uAll;vec2 c=floor(p-.5)+.5,f=p-c,a=f*(-.5+f*(1.-.5*f)),b=1.+f*f*(-2.5+1.5*f),e=f*(.5+f*(2.-1.5*f)),g=f*f*(-.5+.5*f),m=b+e,x=(c-1.)/uAll,z=(c+2.)/uAll,y=(c+e/m)/uAll;
   vec4 r=textureLod(uHis,y,0.)*(m.x*m.y)+textureLod(uHis,vec2(y.x,x.y),0.)*(m.x*a.y)+textureLod(uHis,vec2(x.x,y.y),0.)*(a.x*m.y)+textureLod(uHis,vec2(z.x,y.y),0.)*(g.x*m.y)+textureLod(uHis,vec2(y.x,z.y),0.)*(m.x*g.y);
   return r/(m.x*m.y+m.x*a.y+a.x*m.y+g.x*m.y+m.x*g.y);}
+// what is seen in the point at of the picture, at the distance t, is P in the scene. How much it has moved on the screen since the last picture, and whether it could be seen
+vec3 moved(vec2 at,float t,out vec3 P){vec2 u=(at+.5+uJ)/uSize;P=uRayO+u.x*uRayX+u.y*uRayY;P=uCam+P*(t*inversesqrt(dot(P,P)));vec4 z=uVPP*vec4(P,1.);return vec3(z.xy/z.w*.5+.5-u,z.w);}
 void main(){
-  // the nearest point of the new picture, and what it counts: 1 if it falls inside this one
-  vec2 uv=gl_FragCoord.xy/uAll,q=uv*uSize-uJ;ivec2 m=ivec2(uSize)-1,i=clamp(ivec2(floor(q)),ivec2(0),m);vec4 c=texelFetch(uCol,i,0);
+  // c: the nearest point of the new picture; k: what it counts, 1 if it falls inside this one
+  vec2 uv=gl_FragCoord.xy/uAll,q=uv*uSize-uJ;ivec2 m=ivec2(uSize)-1,i=clamp(ivec2(floor(q)),ivec2(0),m),a=max(i-1,0),b=min(i+1,m);vec4 c=AT(i.x,i.y);vec3 P,d;
   vec2 e=abs(vec2(i)+.5-q)*uAll/uSize;float k=clamp(2.-2.*max(e.x,e.y),.1,1.);
   if(uMode==2){vec4 h=texelFetch(uHis,ivec2(gl_FragCoord.xy),0);o=vec4(mix(h.rgb,c.rgb,k/(h.a+k)),min(h.a+k,uMax));return;}
-  // it and those round it: mean, spread and limits of their colours (s1, s2, m1, m2), their colour at this place (f), and the nearest thing
-  // among them: this one if it is on a line, or else a line before anything else. l: distances of the nearest line and of the farthest one
-  vec3 s1=vec3(0),s2=vec3(0),m1=vec3(9),m2=vec3(-9),f=vec3(0);float w=0.,near=1e9;vec2 at=vec2(i),al=at,l=vec2(1e9,0);
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ivec2 j=clamp(i+ivec2(x,y),ivec2(0),m);vec4 a=texelFetch(uCol,j,0);vec3 z=ycc(a.rgb);s1+=z;s2+=z*z;m1=min(m1,z);m2=max(m2,z);
-    vec2 d=max(1.-abs(vec2(j)+.5-q),0.);f+=a.rgb*d.x*d.y;w+=d.x*d.y;
-    if(a.a<0.){if(-a.a<l.x){l.x=-a.a;al=vec2(j);}l.y=max(l.y,-a.a);}else if(a.a<near){near=a.a;at=vec2(j);}}
-  bool line=l.y>0.;if(line){near=l.x;at=al;}if(c.a<0.){near=-c.a;at=vec2(i);}
-  f/=w;
-  if(uMode==0){o=vec4(f,1.);return;}
-  if(near>2.9e4){o=vec4(c.rgb,uMax);return;}
-  // where that thing was seen in the last picture (b), and so where this place was (p)
-  vec2 a=(at+.5+uJ)/uSize;vec3 P=uCam+normalize(uRayO+a.x*uRayX+a.y*uRayY)*near;vec4 z=uVPP*vec4(P,1.);vec2 b=z.xy/z.w*.5+.5,p=uv+b-a;
-  if(z.w<=0.||p.x<=0.||p.y<=0.||p.x>=1.||p.y>=1.){o=vec4(f,1.);return;}
-  // was it in sight then, or behind something else?
-  float t=distance(P,uCamP),lo=1e9,hi=0.,tol=.0015*(t+uRad);ivec2 r=ivec2(floor(b*uSizeP-uJP-.5)),M=ivec2(uSizeP)-1;
-  for(int j=0;j<4;j++){float s=abs(texelFetch(uWas,clamp(r+ivec2(j%2,j/2),ivec2(0),M),0).a);lo=min(lo,s);hi=max(hi,s);}
-  bool seen=line||t>lo-tol&&t<hi+tol;
-  // the colours there were are kept within those that are seen now round this place
-  vec4 h=was(p);vec3 mu=s1/9.,sd=sqrt(max(s2/9.-mu*mu,0.))*(seen?uGate:.6*uGate);m1=max(m1,mu-sd);m2=min(m2,mu+sd);mu=.5*(m1+m2);vec3 v=ycc(h.rgb)-mu,u=abs(v)/(.5*(m2-m1)+.002);float g=max(1.,max(u.x,max(u.y,u.z)));
-  float n=clamp(h.a,0.,!seen?1.:l.y-l.x>.005*l.y?2.:uMax);   // (few pictures where two lines cross, since each one has moved in its own way)
-  o=vec4(mix(rgb(mu+v/g),mix(f,c.rgb,min(n/3.,1.)),k/(n+k)),n+k);}`,FREE);
+  if(uMode==0){o=vec4(soft(q),1.);return;}
+  vec4 n[8];n[0]=AT(a.x,i.y);n[1]=AT(b.x,i.y);n[2]=AT(i.x,a.y);n[3]=AT(i.x,b.y);
+  vec4 lo=min(c,min(min(n[0],n[1]),min(n[2],n[3]))),hi=max(c,max(max(n[0],n[1]),max(n[2],n[3])));vec3 w=hi.rgb-lo.rgb;
+  if(lo.a>2.9e4){o=vec4(c.rgb,uMax);return;}   // nothing but the background
+  if(lo.a>0.&&hi.a<2.9e4&&max(w.r,max(w.g,w.b))<.04){   // no edge near, neither now nor in the last picture: most points are so
+    d=moved(vec2(i),c.a,P);vec2 p=uv+d.xy;if(d.z>0.&&min(p.x,p.y)>0.&&max(p.x,p.y)<1.){
+      vec4 h=textureLod(uHis,p,0.);w=abs(h.rgb-c.rgb);if(max(w.r,max(w.g,w.b))<.04){float t=min(h.a,uMax);o=vec4(mix(h.rgb,c.rgb,k/(t+k)),t+k);return;}}}
+  // The nearest thing round this place, and its point (at): a line before anything else, and this point if it is on a line. Mean, spread and limits of the colours round it
+  n[4]=AT(a.x,a.y);n[5]=AT(b.x,a.y);n[6]=AT(a.x,b.y);n[7]=AT(b.x,b.y);
+  vec3 s1=c.rgb,s2=c.rgb*c.rgb,m1=c.rgb,m2=c.rgb;float near=c.a<0.?-c.a-1e4:c.a,far=min(c.a,0.);int at=8;
+  for(int j=0;j<8;j++){vec4 v=n[j];s1+=v.rgb;s2+=v.rgb*v.rgb;m1=min(m1,v.rgb);m2=max(m2,v.rgb);far=min(far,v.a);float t=v.a<0.?-v.a-1e4:v.a;if(t<near&&c.a>0.){near=t;at=j;}}
+  bool line=near<0.;if(line)near+=1e4;if(near>2.9e4){o=vec4(c.rgb,uMax);return;}
+  ivec2 y=i;if(at<8){if(at==0||at==4||at==6)y.x=a.x;if(at==1||at==5||at==7)y.x=b.x;if(at==2||at==4||at==5)y.y=a.y;if(at==3||at==6||at==7)y.y=b.y;}
+  // where this place was in the last picture (p), if it was there
+  d=moved(vec2(y),near,P);vec2 p=uv+d.xy;if(d.z<=0.||min(p.x,p.y)<=0.||max(p.x,p.y)>=1.){o=vec4(soft(q),1.);return;}
+  // was that thing in sight then, or behind something else?
+  float t=distance(P,uCamP),l1=1e9,l2=0.,tol=.0015*(t+uRad);ivec2 r=ivec2(floor((d.xy+(vec2(y)+.5+uJ)/uSize)*uSizeP-uJP-.5)),M=ivec2(uSizeP)-1;
+  for(int j=0;j<4;j++){float s=abs(texelFetch(uWas,clamp(r+ivec2(j%2,j/2),ivec2(0),M),0).a);l1=min(l1,s);l2=max(l2,s);}
+  bool seen=line||t>l1-tol&&t<l2+tol;
+  // the colours that there were are kept within those that are seen now round this place
+  vec4 h=was(p);s1/=9.;vec3 sd=sqrt(max(s2/9.-s1*s1,0.))*(seen?uGate:.6*uGate);m1=max(m1,s1-sd);m2=min(m2,s1+sd);s1=.5*(m1+m2);vec3 v=h.rgb-s1,u=abs(v)/(.5*(m2-m1)+.002);
+  float x=clamp(h.a,0.,!seen?1.:line&&-far-near>.005*near?2.:uMax);   // (few pictures where two lines cross, since each one has moved in its own way)
+  o=vec4(mix(s1+v/max(1.,max(u.x,max(u.y,u.z))),x<3.?mix(soft(q),c.rgb,x/3.):c.rgb,k/(x+k)),x+k);}`,FREE);
 const mShow=raw(QUAD,`out vec4 o;uniform sampler2D uAcc;void main(){vec3 c=clamp(texelFetch(uAcc,ivec2(gl_FragCoord.xy),0).rgb,0.,1.);
   c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);o=vec4(c+(n-.5)/255.,1.);}`,FREE);
 
@@ -233,7 +242,7 @@ const cuts=[0,1,2].map(i=>({i,t:null,key:'',reg:[0,0,0,0]}));let sum=null;
 // ------------------------------ sets ------------------------------
 const none=new T.BufferGeometry(),qScene=new T.Scene(),quad=new T.Mesh(new T.PlaneGeometry(2,2),mShow),qCam=new T.Camera(),lc=new T.PerspectiveCamera(),oc=new T.OrthographicCamera(-1,1,1,-1,0,1);
 quad.frustumCulled=false;qScene.add(quad);
-const holder=()=>{const m=new T.Mesh(none,mCut[0]),s=new T.Scene();m.frustumCulled=false;m.matrixAutoUpdate=false;s.add(m);s.autoUpdate=false;return{m,s,src:null,id:0,sky:null,pos:null,turn:1};};
+const holder=()=>{const m=new T.Mesh(none,mShow),s=new T.Scene();m.frustumCulled=false;m.matrixAutoUpdate=false;s.add(m);s.autoUpdate=false;return{m,s,src:null,id:0,sky:null,pos:null,turn:1};};
 const safe=holder(),asym=holder();
 // The surface as it is drawn: one vertex for each place of space (the files repeat them), or one for each side where it has an edge or is a
 // sheet with no thickness; smooth normals; and the triangles in the order that spares most work to the graphics card
@@ -272,10 +281,10 @@ function prepare(g){
     for(let k=0;k<n;k++){let j=side[k];if(j===255){const f=3*((at[s+k]/3)|0);let m=-1e30;for(let i=0;i<G;i++){const w=q[3*i]*fn[f]+q[3*i+1]*fn[f+1]+q[3*i+2]*fn[f+2];if(w>m){m=w;j=i;}}}
       if(j>0)ix[at[s+k]]=N+from.length+j-1;}
     for(let j=1;j<G;j++)from.push(v);}
-  if(from.length){const Q=new Float32Array(3*(N+from.length));Q.set(P);from.forEach((v,i)=>{const k=3*(N+i);Q[k]=P[3*v];Q[k+1]=P[3*v+1];Q[k+2]=P[3*v+2];});P=Q;N+=from.length;}
+  const N0=N;if(from.length){const Q=new Float32Array(3*(N+from.length));Q.set(P);from.forEach((v,i)=>{const k=3*(N+i);Q[k]=P[3*v];Q[k+1]=P[3*v+1];Q[k+2]=P[3*v+2];});P=Q;N+=from.length;}
   // normals: the mean of those of the triangles around, averaged again with their neighbours, but not across an edge
-  let n=new Float32Array(3*N);const unit=()=>{for(let i=0;i<n.length;i+=3){const l=1/(Math.sqrt(n[i]*n[i]+n[i+1]*n[i+1]+n[i+2]*n[i+2])||1);n[i]*=l;n[i+1]*=l;n[i+2]*=l;}};
-  for(let i=0;i<E;i+=3)for(let k=0;k<3;k++){const a=3*ix[i+k];n[a]+=fn[i];n[a+1]+=fn[i+1];n[a+2]+=fn[i+2];}
+  const area=new Float32Array(N);let n=new Float32Array(3*N);const unit=()=>{for(let i=0;i<n.length;i+=3){const l=1/(Math.sqrt(n[i]*n[i]+n[i+1]*n[i+1]+n[i+2]*n[i+2])||1);n[i]*=l;n[i+1]*=l;n[i+2]*=l;}};
+  for(let i=0;i<E;i+=3)for(let k=0;k<3;k++){const a=3*ix[i+k];n[a]+=fn[i];n[a+1]+=fn[i+1];n[a+2]+=fn[i+2];area[ix[i+k]]+=Math.abs(len[i/3]);}
   unit();
   for(let k=0;k<4;k++){const s=new Float32Array(n),o_=n;
     for(let f=0;f<E;f+=3){const a=3*ix[f],c=3*ix[f+1],d=3*ix[f+2],ax=o_[a],ay=o_[a+1],az=o_[a+2],cx=o_[c],cy=o_[c+1],cz=o_[c+2],dx=o_[d],dy=o_[d+1],dz=o_[d+2];
@@ -283,6 +292,15 @@ function prepare(g){
       if(cx*dx+cy*dy+cz*dz>.8){s[c]+=dx;s[c+1]+=dy;s[c+2]+=dz;s[d]+=cx;s[d+1]+=cy;s[d+2]+=cz;}
       if(dx*ax+dy*ay+dz*az>.8){s[d]+=ax;s[d+1]+=ay;s[d+2]+=az;s[a]+=dx;s[a+1]+=dy;s[a+2]+=dz;}}
     n=s;unit();}
+  // Where many places have several sides, as in sets made of thin sheets, a vertex for each side would be too many vertices: each place is then one
+  // vertex with two normals, that of its largest side and that of the largest one that looks the opposite way (as, as2). The triangles of any other side
+  // take the normal of the triangle (more: there is one)
+  const two=from.length>.35*N0;let as=null,as2=null,more=null;
+  if(two){as=new Int32Array(N0);as2=new Int32Array(N0);more=new Uint8Array(N0);let i=0;
+    for(let v=0;v<N0;v++){const w=[v];while(i<from.length&&from[i]===v)w.push(N0+i++);let a=v,b=-1;for(const s of w)if(area[s]>area[a])a=s;
+      const c=s=>n[3*a]*n[3*s]+n[3*a+1]*n[3*s+1]+n[3*a+2]*n[3*s+2];for(const s of w)if(c(s)<-.2&&(b<0||area[s]>area[b]))b=s;
+      as[v]=a;as2[v]=b<0?a:b;more[v]=w.length>(b<0?1:2)?1:0;}
+    for(let i=0;i<E;i++)if(ix[i]>=N0)ix[i]=from[ix[i]-N0];N=N0;}
   // order: triangles that share vertices one after another (Sander, Nehab and Barczak, 2007), and the vertices as they are met
   [start,at]=round(N);const MEM=24,live=new Int32Array(N),seen=new Int32Array(N),out=new Uint8Array(F),iy=new Uint32Array(E),stack=new Int32Array(E);let e=0,sp=0,time=MEM+1,cur=0,v=0;
   for(let i=0;i<N;i++)live[i]=start[i+1]-start[i];
@@ -290,14 +308,15 @@ function prepare(g){
     for(let k=start[v];k<start[v+1];k++){const t=(at[k]/3)|0;if(out[t])continue;out[t]=1;for(let j=3*t;j<3*t+3;j++){const w=ix[j];iy[e++]=w;stack[sp++]=w;live[w]--;if(time-seen[w]>MEM)seen[w]=time++;}}
     let m=-1;v=-1;for(let k=e0;k<e;k++){const w=iy[k];if(live[w]>0){const a=time-seen[w]+2*live[w]<=MEM?time-seen[w]:0;if(a>m){m=a;v=w;}}}
     if(v<0){while(sp>0&&v<0){const w=stack[--sp];if(live[w]>0)v=w;}while(v<0&&cur<N){if(live[cur]>0)v=cur;cur++;}}}
-  // what goes to the card. t is the texture with the vertices; the normals are folded on an octahedron, in two numbers
-  const no=new Int32Array(N).fill(-1),h=Math.ceil(N/BW),t=new Float32Array(4*BW*h),P2=new Float32Array(3*N),n2=new Int16Array(2*N);let M=0;
-  for(let i=0;i<E;i++){const w=iy[i];if(no[w]<0){const j=no[w]=M++,a=n[3*w],b=n[3*w+1],c=n[3*w+2],l=Math.abs(a)+Math.abs(b)+Math.abs(c)||1;let u=a/l,v=b/l;if(c<0){const f=u;u=(1-Math.abs(v))*(f>=0?1:-1);v=(1-Math.abs(f))*(v>=0?1:-1);}
-      for(let k=0;k<3;k++)t[4*j+k]=P2[3*j+k]=P[3*w+k];t[4*j+3]=Math.round((u+1)*2047)*4096+Math.round((v+1)*2047);n2[2*j]=Math.round(u*32767);n2[2*j+1]=Math.round(v*32767);}
+  // what goes to the card. The normals are folded on an octahedron, in two numbers. t: the texture with the sides, place and normal (one after another those of the same vertex)
+  const no=new Int32Array(N).fill(-1),S=two?2:1,h=Math.ceil(S*N/BW),t=new Float32Array(4*BW*h),P2=new Float32Array(3*N),n2=new Int16Array(2*S*N);let M=0;
+  const put=(j,w,k)=>{const a=n[3*w],b=n[3*w+1],c=n[3*w+2],l=Math.abs(a)+Math.abs(b)+Math.abs(c)||1;let u=a/l,v=b/l;if(c<0){const f=u;u=(1-Math.abs(v))*(f>=0?1:-1);v=(1-Math.abs(f))*(v>=0?1:-1);}
+    const i=S*j+k;for(let m=0;m<3;m++)t[4*i+m]=P[3*w+m];t[4*i+3]=Math.round((u+1)*2047)*4096+Math.round((v+1)*2047);n2[2*i]=Math.round(u*32767);n2[2*i+1]=Math.round(v*32767);};
+  for(let i=0;i<E;i++){const w=iy[i];if(no[w]<0){const j=no[w]=M++;for(let k=0;k<3;k++)P2[3*j+k]=P[3*w+k];if(two){put(j,as[w],0);put(j,as2[w],1);n2[4*j]=n2[4*j]&~1|more[w];}else put(j,w,0);}
     iy[i]=no[w];}
-  const r=new T.BufferGeometry();r.setAttribute('position',new T.BufferAttribute(P2.subarray(0,3*M),3));r.setAttribute('normal',new T.BufferAttribute(n2.subarray(0,2*M),2,true));r.setIndex(new T.BufferAttribute(iy,1));
+  const r=new T.BufferGeometry();r.setAttribute('position',new T.BufferAttribute(P2.subarray(0,3*M),3));r.setAttribute('normal',new T.BufferAttribute(n2.subarray(0,2*S*M),2*S,true));r.setIndex(new T.BufferAttribute(iy,1));
   const d=new T.DataTexture(t,BW,h,T.RGBAFormat,T.FloatType,undefined,undefined,undefined,T.NearestFilter,T.NearestFilter);d.generateMipmaps=false;d.unpackAlignment=4;d.needsUpdate=true;
-  return{r,q:d,turn:vol>0?1:-1,n:M};
+  return{r,q:d,turn:vol>0?1:-1,n:S*M,two};
 }
 function sync(){   // the sets of the scene as they are now; false while there is none
   const G=o.layers(),b=o.box();if(!G||!b)return false;
@@ -306,7 +325,7 @@ function sync(){   // the sets of the scene as they are now; false while there i
     if(h.sky){h.m.geometry.dispose();h.pos.dispose();drop([h.sky.sum,h.sky.two,h.sky.spare]);}
     h.src=s;h.id++;h.sky=h.pos=null;h.m.geometry=none;bright(flat);fresh=dirty=true;lit=have=false;job=0;lampLeft=NL;
     if(!s)return;
-    const v=prepare(s.geometry);h.m.geometry=v.r;h.pos=v.q;h.turn=v.turn;h.sky=keep(BW,Math.ceil(v.n/BW));bright(h.sky);
+    const v=prepare(s.geometry);h.m.geometry=v.r;h.pos=v.q;h.turn=v.turn;h.two=v.two;h.sky=keep(BW,Math.ceil(v.n/BW));bright(h.sky);
     s.updateWorldMatrix(true,false);h.m.matrix.copy(s.matrixWorld);h.m.matrixWorld.copy(s.matrixWorld);U.uWorld.value.copy(s.matrixWorld);
     u.value.set(s.material.color.r,s.material.color.g,s.material.color.b);   // the colours of the page
     U.uC.value.copy(b.min).add(b.max).multiplyScalar(.5);U.uRad.value=.51*b.min.distanceTo(b.max);U.uZ0.value=b.min.z-.05*U.uRad.value;
@@ -329,7 +348,10 @@ function lookFrom(d,m){const r=U.uRad.value;oc.left=oc.bottom=-r;oc.right=oc.top
 // what stops the light: the set that is seen as a solid. With a trajectory on the safe set is a veil, and only the asymptotic set does
 function solid(){const v=o.vis,s=v.safe&&(!veiled()||!v.asym),h=s?safe:v.asym&&asym.src?asym:null;if(h)pass(h,mDepth[U.uNc.value?1:0],oc);}
 const veiled=()=>{const G=o.layers(),v=o.vis;return v.traj&&G.traj.children.length>0||v.unctrl&&G.unctrl.children.length>0;};
-function lampMap(i){const x=(i%ATL)*TILE,y=Math.floor(i/ATL)*TILE;lookFrom(U.uL.value[i],U.uLm.value[i]);rtA.viewport.set(x,y,TILE,TILE);rtA.scissor.set(x,y,TILE,TILE);rtA.scissorTest=true;R.setRenderTarget(rtA);R.clear();solid();}
+const toMap=new M4();
+function lampMap(i){const cx=i%ATL,cy=Math.floor(i/ATL),x=cx*TILE,y=cy*TILE;lookFrom(U.uL.value[i],U.uLm.value[i]);
+  U.uLa.value[i].copy(toMap.set(.5/ATL,0,0,(cx+.5)/ATL,0,.5/ATL,0,(cy+.5)/ATL,0,0,.5,.5-.0014*1024/TILE,0,0,0,1)).multiply(U.uLm.value[i]);
+  rtA.viewport.set(x,y,TILE,TILE);rtA.scissor.set(x,y,TILE,TILE);rtA.scissorTest=true;R.setRenderTarget(rtA);R.clear();solid();}
 const kept=()=>[safe,asym].filter(h=>h.sky);
 function skyStep(i){
   if(!i)kept().map(h=>h.sky).concat(flat).forEach(k=>{R.setRenderTarget(k.sum);R.clear();});
@@ -389,8 +411,8 @@ function draw(s,mode,most,gate){
   shift=shift%SHIFTS+1;U.uJP.value.copy(U.uJ.value);U.uSizeP.value.copy(U.uSize.value);U.uJ.value.set(halton(shift,2)-.5,halton(shift,3)-.5);U.uSize.value.set(w,h);
   lc.copy(cam,false);const D=cam.position.distanceTo(U.uC.value),r=U.uRad.value,q=cam.view;lc.near=Math.max(.2,D-1.7*r);lc.far=D+2.6*r;
   lc.setViewOffset(q.fullWidth,q.fullHeight,q.offsetX+U.uJ.value.x*q.fullWidth/w,q.offsetY-U.uJ.value.y*q.fullHeight/h,q.width,q.height);lc.updateMatrixWorld();
-  U.uCam.value.copy(cam.position);U.uPx.value=2*Math.tan(cam.fov*Math.PI/360)/h;U.uSeed.value=shift;U.uOdd.value=-U.uOdd.value;U.uNf.value.set(lc.far*lc.near/(lc.far-lc.near),lc.far/(lc.far-lc.near));
-  const hasA=v.asym&&!!asym.src,tr=veiled(),hasT=tr||o.others().some(m=>m.visible),wall=k=>{U.uSky.value=k.sky.two.texture;pass(k,(U.uNc.value?mCut:mWhole)[k.turn>0?0:1],lc);};
+  U.uCam.value.copy(cam.position);U.uPx.value=2*Math.tan(cam.fov*Math.PI/360)/h;U.uSeed.value=shift;{const a=.175*(shift&2?1:-1)/TILE;U.uHalf.value=shift&1;U.uSide.value.set(a,a,a,-a);}U.uNf.value.set(lc.far*lc.near/(lc.far-lc.near),lc.far/(lc.far-lc.near));
+  const hasA=v.asym&&!!asym.src,tr=veiled(),hasT=tr||o.others().some(m=>m.visible),wall=k=>{U.uSky.value=k.sky.two.texture;pass(k,(U.uNc.value?mCut:mWhole)[k.two?1:0][k.turn>0?0:1],lc);};
   for(let k=0;k<U.uNc.value;k++)section(k,[safe.id,asym.id,v.safe,v.asym].join()+' ');
   U.uF.value=fade;U.uShowS.value=v.safe?1:0;U.uShowA.value=hasA?1:0;U.uTr.value=tr?1:0;U.uHasT.value=hasT?1:0;
   on(rtS);R.clear();if(v.safe)wall(safe);
@@ -440,6 +462,6 @@ function frame(moved,move,hidden){
 }
 // whether the shaders could be prepared; asked when there is a picture
 const fine=()=>!gl.isContextLost()&&!R.info.programs.some(p=>p.diagnostics&&p.diagnostics.runnable===false);
-window.__D={sync,size,draw,section,pass,full,rays,U,R,o,gl,safe,asym,mWhole,mCut,mCount,mSection,mShade,mBlend,mShow,cuts,lc,vp,work,get rt(){return{rtS,rtR,rtT,rtC,rtH,now,sum};}};
+window.__D={sync,size,draw,section,pass,full,rays,U,R,o,gl,safe,asym,mWhole,mCut,mCount,mSection,mShade,mBlend,mShow,cuts,lc,vp,work,frame,get rt(){return{rtS,rtR,rtT,rtC,rtH,now,sum};}};
 return{frame,fine,get lit(){return lit;},get state(){return{count,lampLeft,job,dirty,lit,fade,K,KR,level,lag,W,H};},set speed(k){K=KR=k;}};
 };
