@@ -562,7 +562,6 @@ input[type=range]:disabled{opacity:.35}
 #t3-looks button:disabled{opacity:.45;cursor:default}
 #t3-looks .corner{margin-left:12px}
 #t3-viewer.look #t3-noise{display:none!important}
-#t3-viewer.look-dark #t3-balls{color:#dfe5ee}
 
 /* ---------- 3D: note and view button ---------- */
 .t3-note{margin-top:10px;font-size:14px;line-height:1.35;color:var(--ink2)}
@@ -5213,7 +5212,7 @@ function loop(){
   R.render(scene,cam);
 }
 // ---- trial: looks of the sets, for the systems of LOOK_MAPS. looks.js draws them; here are the buttons and what it needs of the scene ----
-const LOOKS=[['','Current'],['porcelain','Porcelain'],['clay','Matte clay'],['resin','Resin'],['metal','Metal'],['dark','Dark'],['glass','Glass']],LOOK_MAPS=['lorenz','chua'];
+const LOOKS=[['','Current'],['h1','Hybrid 1'],['h2','Hybrid 2'],['h3','Hybrid 3']],LOOK_MAPS=['lorenz','chua'];
 let looks=null,look='',corner=false;
 function lookBar(){
   const el=$('looks');
@@ -5226,7 +5225,7 @@ function lookBar(){
 function setLook(k){
   look=k;lookBar();
   // the button is shown pressed before the shaders of the look are prepared, which takes a moment the first time
-  (k&&!looks?PC.loadScript('looks.js?1'):Promise.resolve()).then(()=>new Promise(r=>setTimeout(r,30))).then(()=>{
+  (k&&!looks?PC.loadScript('looks.js?2'):Promise.resolve()).then(()=>new Promise(r=>setTimeout(r,30))).then(()=>{
     if(k&&!looks){
       looks=PCLooks({THREE,R,cam,vis,cutPlanes,mobile:PC.isMobile(),corner:()=>corner,layers:()=>layers,others:()=>grpBase.children.filter(m=>m!==ground),drawOthers,
         box:()=>cut&&{min:new THREE.Vector3(cut.lo[0],cut.lo[1],cut.lo[2]+cut.zOff).multiplyScalar(cut.sc),max:new THREE.Vector3(cut.hi[0],cut.hi[1],cut.hi[2]+cut.zOff).multiplyScalar(cut.sc)}});
@@ -5237,7 +5236,7 @@ function setLook(k){
 function applyLook(){   // the look chosen, or the usual drawing in the systems that have none
   if(!looks)return;const k=LOOK_MAPS.includes(currentMap)?look:'';
   if(k!==looks.name){looks.set(k);if(!k){still=false;setPR(basePR());}}
-  $('viewer').classList.toggle('look',!!k);$('viewer').classList.toggle('look-dark',looks.dark);
+  $('viewer').classList.toggle('look',!!k);
   wake(true);
 }
 function setCorner(){

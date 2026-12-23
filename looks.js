@@ -1,4 +1,5 @@
-// TRIAL. Several looks of the 3D sets, to choose one: porcelain, matte clay, resin, metal, dark background and glass.
+// TRIAL. Three looks of the 3D sets, to choose one. In all of them the walls have the colours and the lights of the usual
+// drawing of the page, with a finish that is more and more matt, and the faces of the cut are of light clay.
 // index.html loads this file when one of them is chosen, for the systems of LOOK_MAPS.
 //
 // How a picture is made. Each set is drawn once and only the normal and the depth of its nearest wall are kept. A second
@@ -29,9 +30,9 @@ void main(){vec4 p=modelMatrix*vec4(position,1.);vP=p.xyz;vN=normal;gl_Position=
 const VQ=`in vec3 position;in vec2 uv;out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const val=v=>({value:v}),list=f=>val(Array.from({length:NL},f));
 const U={uCam:val(new V3()),uCut:val([0,1,2].map(()=>new T.Vector4())),uNc:val(0),uCorner:val(0),uOut:val(1),
-  uB:val(null),uBd:val(null),uR:val(null),uRd:val(null),uPar:val(null),uG:val(null),uAtl:val(null),uT:val(null),uTd:val(null),uAcc:val(null),
+  uB:val(null),uBd:val(null),uR:val(null),uRd:val(null),uPar:val(null),uAtl:val(null),uT:val(null),uTd:val(null),uAcc:val(null),
   uInv:val(new T.Matrix4()),uL:list(()=>new V3()),uLc:list(()=>new V3()),uLm:list(()=>new T.Matrix4()),uC:val(new V3()),uRad:val(40),uZ0:val(-30),
-  uSeed:val(0),uPx:val(1),uSize:val(new T.Vector2(1,1)),uAll:val(new T.Vector2(1,1)),uTaps:val(8),uShowS:val(1),uShowA:val(1),uTr:val(0),uHasT:val(0),uStale:val(0),uK:val(1),uExp:val(.4)};
+  uSeed:val(0),uPx:val(1),uSize:val(new T.Vector2(1,1)),uAll:val(new T.Vector2(1,1)),uTaps:val(8),uShowS:val(1),uShowA:val(1),uTr:val(0),uHasT:val(0),uStale:val(0),uK:val(1),uBlue:val(new V3()),uRed:val(new V3())};
 const raw=(vs,fs,p)=>new T.RawShaderMaterial(Object.assign({glslVersion:T.GLSL3,vertexShader:vs,fragmentShader:COMMON+fs,uniforms:U,side:T.DoubleSide},p));
 const SUM={depthTest:false,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,transparent:true};
 const mNormal=raw(VS,`in vec3 vP,vN;out vec4 o;void main(){if(removed(vP))discard;vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.),g=normalize(cross(dFdx(vP),dFdy(vP)));
@@ -40,49 +41,53 @@ const count=c=>raw(VS,`in vec3 vP,vN;uniform float uOut;out vec4 o;void main(){i
   float s=gl_FrontFacing==(uOut>0.)?-1.:1.;o=${c};}`,SUM);
 const mCountS=count('vec4(s,0.,0.,0.)'),mCountA=count('vec4(0.,s,0.,0.)');
 const mDepth=raw(VS,`in vec3 vP,vN;out vec4 o;void main(){if(removed(vP))discard;o=vec4(1.);}`,{colorWrite:false});
-// glass: number of walls crossed before what is solid, and how much of them is seen edge on
-const mWalls=raw(VS,`in vec3 vP,vN;out vec4 o;uniform sampler2D uRd,uTd;uniform int uTr,uHasT;void main(){ivec2 q=ivec2(gl_FragCoord.xy);if(removed(vP)||(uTr==0&&gl_FragCoord.z>texelFetch(uRd,q,0).r)||(uHasT==1&&gl_FragCoord.z>texelFetch(uTd,q,0).r))discard;
-  float c=abs(dot(normalize(vN),normalize(vP-uCam)));o=vec4(pow(max(1.-c,0.),3.),1.,0.,0.);}`,SUM);
-const mShow=raw(VQ,`in vec2 vUv;out vec4 o;uniform sampler2D uAcc;uniform float uK,uExp;uniform vec2 uSize,uAll;
-void main(){vec3 x=textureLod(uAcc,min(vUv*uSize,uSize-.5)/uAll,0.).rgb*uK*uExp;vec3 c=clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
+const mShow=raw(VQ,`in vec2 vUv;out vec4 o;uniform sampler2D uAcc;uniform float uK;uniform vec2 uSize,uAll;
+void main(){vec3 c=clamp(textureLod(uAcc,min(vUv*uSize,uSize-.5)/uAll,0.).rgb*uK,0.,1.);
   c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);o=vec4(c+(n-.5)/255.,1.);}`,{depthTest:false,depthWrite:false});
 
-const LIT=`in vec2 vUv;out vec4 o;uniform sampler2D uB,uBd,uR,uRd,uPar,uAtl,uG,uT,uTd;uniform mat4 uInv,uLm[16];uniform vec3 uL[16],uLc[16],uC;uniform float uRad,uZ0,uSeed,uPx,uExp;
+const LIT=`in vec2 vUv;out vec4 o;uniform sampler2D uB,uBd,uR,uRd,uPar,uAtl,uT,uTd;uniform mat4 uInv,uLm[16];uniform vec3 uL[16],uLc[16],uC,uBlue,uRed;uniform float uRad,uZ0,uSeed,uPx;
 uniform vec2 uSize,uAll;uniform int uShowS,uShowA,uTr,uHasT,uStale,uTaps;
 #define TX(s) texelFetch(s,ivec2(gl_FragCoord.xy),0)
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-struct M{vec3 col,spec,sig;float rough,coat,sss,bev;};
 vec3 wpos(vec2 uv,float z){vec4 p=uInv*vec4(uv*2.-1.,z*2.-1.,1.);return p.xyz/p.w;}
-// does the light of direction i reach p (1 or 0); th: thickness crossed by it
-float occ(int i,vec3 p,vec3 n,out float th){vec3 p1=p+n*.10*TEX;vec4 q=uLm[i]*vec4(p1,1.);vec2 s=q.xy*.5+.5;float z=q.z*.5+.5;th=0.;if(s.x<=0.||s.y<=0.||s.x>=1.||s.y>=1.)return 1.;
+// does the light of direction i reach p (1 or 0)
+float occ(int i,vec3 p,vec3 n){vec3 p1=p+n*.10*TEX;vec4 q=uLm[i]*vec4(p1,1.);vec2 s=q.xy*.5+.5;float z=q.z*.5+.5;if(s.x<=0.||s.y<=0.||s.x>=1.||s.y>=1.)return 1.;
   vec2 j=vec2(hash(gl_FragCoord.xy+float(i)*7.1+uSeed*13.7),hash(gl_FragCoord.yx+float(i)*3.3+uSeed*5.1))-.5;s+=j*1.6/TILE;s=clamp(s,.6/TILE,1.-.6/TILE);
-  float d=textureLod(uAtl,(vec2(float(i%4),float(i/4))+s)/4.,0.).r;if(d>=.99999)return 1.;th=max(0.,(z-d)*2.*uRad);
-  if(uStale==1&&removed(p1+uL[i]*th)){th=0.;return 1.;}   // this map was drawn with an earlier cut
+  float d=textureLod(uAtl,(vec2(float(i%4),float(i/4))+s)/4.,0.).r;if(d>=.99999)return 1.;
+  if(uStale==1&&removed(p1+uL[i]*max(0.,(z-d)*2.*uRad)))return 1.;   // this map was drawn with an earlier cut
   return z-d>.0012*TEX?0.:1.;}
-float ggx(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(3.14159*d*d);}
-vec3 env(vec3 r,float rough);
-vec3 lit(vec3 p,vec3 n,vec3 v,M m,out float ao){vec3 D=vec3(0),S=vec3(0),X=vec3(0);float a=max(.04,m.rough*m.rough),nv=clamp(dot(n,v),.02,1.),A=0.,B=0.;
-  for(int i=0;i<16;i++){float th,k=occ(i,p,n,th),c=dot(n,uL[i]);A+=k*max(c,0.);B+=max(c,0.);
-    if(m.sss>0.){X+=uLc[i]*exp(-(th+.15)*m.sig)*(.35+.65*max(0.,-c)+.25);}
-    if(c>0.&&k>0.){D+=uLc[i]*c;vec3 h=normalize(v+uL[i]);float nh=clamp(dot(n,h),0.,1.),vh=clamp(dot(v,h),0.,1.),k2=a*.5,g=1./((nv*(1.-k2)+k2)*(c*(1.-k2)+k2)*4.);S+=uLc[i]*c*min(ggx(nh,a)*g,30.)*(m.spec+(1.-m.spec)*pow(1.-vh,5.));}}
-  ao=A/max(B,1e-3);vec3 r=reflect(-v,n);float fr=pow(1.-nv,5.);
-  vec3 c=m.col*(D*(1.-m.sss*.6)+AMB)+S+m.col*X*m.sss;   // AMB: light that has bounced between the walls
-  if(m.coat>0.)c+=m.coat*(.04+.96*fr)*env(r,.08)*mix(.15,1.,ao*ao);
-  return c;}
-// the light that is shown as the colour s of the screen: for the trajectories and the names, whose colours are fixed
-vec3 inv(vec3 s){vec3 y=min(mix(s/12.92,pow((s+.055)/1.055,vec3(2.4)),step(.04045,s)),.985),a=2.43*y-2.51,b=.59*y-.03;return (-b-sqrt(max(b*b-4.*a*.14*y,0.)))/(2.*a)/uExp;}
+// what reaches p: from the lamp (0 to 1), from the sky, and the part of the sky that is seen (0 to 1)
+void light(vec3 p,vec3 n,out float lamp,out vec3 sky,out float open){lamp=0.;sky=vec3(0);float A=0.,B=0.;
+  for(int i=0;i<16;i++){float c=max(dot(n,uL[i]),0.);if(c<=0.)continue;float k=occ(i,p,n);if(i<6)lamp+=k*c/6.;else{sky+=k*c*uLc[i];A+=k*c;B+=c;}}
+  open=B>0.?A/B:0.;}
+// The lights and the tones of the usual drawing of the page (MeshPhongMaterial of three.js, with its film curve)
+const vec3 KEY=vec3(.867,.933,1.)*.95,FILL=vec3(.6,.667,.8)*.3,RIM=vec3(.6,.733,.933)*.3,SKY=vec3(.667,.733,.867)*.35,LOW=vec3(.4,.467,.533)*.35;
+vec3 film(vec3 c){c*=1.1/.6;c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;
+  c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
+float gloss(vec3 n,vec3 v,vec3 l){vec3 h=normalize(v+l);float c=clamp(dot(n,l),0.,1.),b=clamp(dot(l,h),0.,1.);return c*mix(exp2((-5.55473*b-6.98316)*b),1.,SPEC)*.25*(SHINE*.5+1.)*pow(clamp(dot(n,h),0.,1.),SHINE);}
+vec3 wall(vec3 col,vec3 p,vec3 n,vec3 v){float lamp,open;vec3 sky;light(p,n,lamp,sky,open);
+  const vec3 L=vec3(.6097,-.2710,.7452),F=vec3(-.5959,.6810,.4257),B=vec3(-.5657,-.4243,-.7071);float a=mix(1.,open,DEEP),s=lamp/max(dot(n,L),.05);
+  vec3 D=KEY*lamp+a*(mix(LOW,SKY,.5*n.z+.5)+FILL*max(dot(n,F),0.)+RIM*max(dot(n,B),0.));
+  return film(col*D*mix(1.,.86+.26*grain(p*1.4),GRAIN)+KEY*gloss(n,v,L)*min(s,1.)+a*(FILL*gloss(n,v,F)+RIM*gloss(n,v,B)));}
+// light clay, for the faces of the cut
+vec3 clay(vec3 col,vec3 p,vec3 n){float lamp,open;vec3 sky;light(p,n,lamp,sky,open);vec3 x=col*(.88+.2*grain(p*1.4))*(vec3(2.7,2.59,2.43)*lamp+sky+.38)*.42;
+  return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+vec3 lin(vec3 s){return mix(s/12.92,pow((s+.055)/1.055,vec3(2.4)),step(.04045,s));}
+const vec3 BACK=vec3(.855,.880,.913);
 `;
 const MAIN=`
-vec3 shade(int id,float t,vec3 n,vec3 d){vec3 p=uCam+d*t,v=-d;float ao=1.;
-  if(id<0)return back(d);
-  if(id==0){M g=M(gcol(),vec3(.03),vec3(1),.7,0.,0.,0.);vec3 c=lit(p,vec3(0,0,1),v,g,ao);return mix(c,back(d),smoothstep(1.2,2.6,length(p.xy-uC.xy)/uRad));}
-  n=normalize(n);M m=mat(id,p);if(dot(n,v)<0.)n=normalize(n-1.02*dot(n,v)*v);
-  if(id>=3&&m.bev>0.){   // the rim of the face of the cut is rounded: near it the normal leans outwards
-    vec2 g=vec2(0);float w=0.,rp=clamp(m.bev/(uPx*t),1.6,40.*uSize.y/900.),a0=uTaps<20?.4:6.2832*hash(gl_FragCoord.xy+uSeed*17.);bool only=uShowS==0;
-    for(int k=0;k<20;k++){if(k>=uTaps)break;float r=sqrt((float(k)+.5)/float(uTaps)),a=a0+2.39996*float(k);vec2 e=r*vec2(cos(a),sin(a)),q=texelFetch(uPar,ivec2(clamp(gl_FragCoord.xy+e*rp,vec2(.5),uSize-.5)),0).rg;float u=(only?q.g:q.r)>.5?0.:1.;g+=u*e;w+=u;}
-    w/=float(uTaps);if(w>0.){vec3 px=wpos(vUv+vec2(1./uSize.x,0.),.5)-uCam,py=wpos(vUv+vec2(0.,1./uSize.y),.5)-uCam;vec3 qx=uCam+px*dot(p-uCam,n)/dot(px,n)-p,qy=uCam+py*dot(p-uCam,n)/dot(py,n)-p;
-      float xx=dot(qx,qx),xy=dot(qx,qy),yy=dot(qy,qy),D=xx*yy-xy*xy;vec2 h=vec2(yy*g.x-xy*g.y,xx*g.y-xy*g.x)/D;vec3 e=qx*h.x+qy*h.y;float l=length(e);if(l>0.)n=normalize(n+e/l*1.1*min(1.,w*2.2));}}
-  vec3 c=lit(p,n,v,m,ao);return finish(id,p,n,v,ao,c);}
+vec3 shade(int id,float t,vec3 n,vec3 d){vec3 p=uCam+d*t,v=-d;
+  if(id<0)return BACK;
+  if(id==0){float lamp,open;vec3 sky;light(p,vec3(0,0,1),lamp,sky,open);   // the floor is only seen by the shadow that falls on it
+    float s=1.-smoothstep(1.3,2.6,length(p.xy-uC.xy)/uRad);return BACK*mix(vec3(1),mix(vec3(.50,.54,.60),vec3(1),clamp(lamp/.745,0.,1.))*mix(.72,1.,open),s);}
+  n=normalize(n);if(dot(n,v)<0.)n=normalize(n-1.02*dot(n,v)*v);
+  if(id<3)return wall(id==1?uBlue:uRed,p,n,v);
+  // the rim of the face of the cut is rounded: near it the normal leans outwards
+  vec2 g=vec2(0);float w=0.,rp=clamp(.26/(uPx*t),1.6,40.*uSize.y/900.),a0=uTaps<20?.4:6.2832*hash(gl_FragCoord.xy+uSeed*17.);bool only=uShowS==0;
+  for(int k=0;k<20;k++){if(k>=uTaps)break;float r=sqrt((float(k)+.5)/float(uTaps)),a=a0+2.39996*float(k);vec2 e=r*vec2(cos(a),sin(a)),q=texelFetch(uPar,ivec2(clamp(gl_FragCoord.xy+e*rp,vec2(.5),uSize-.5)),0).rg;float u=(only?q.g:q.r)>.5?0.:1.;g+=u*e;w+=u;}
+  w/=float(uTaps);if(w>0.){vec3 px=wpos(vUv+vec2(1./uSize.x,0.),.5)-uCam,py=wpos(vUv+vec2(0.,1./uSize.y),.5)-uCam;vec3 qx=uCam+px*dot(p-uCam,n)/dot(px,n)-p,qy=uCam+py*dot(p-uCam,n)/dot(py,n)-p;
+    float xx=dot(qx,qx),xy=dot(qx,qy),yy=dot(qy,qy),D=xx*yy-xy*xy;vec2 h=vec2(yy*g.x-xy*g.y,xx*g.y-xy*g.x)/D;vec3 e=qx*h.x+qy*h.y;float l=length(e);if(l>0.)n=normalize(n+e/l*1.1*min(1.,w*2.2));}
+  return clay(id==3?vec3(.40,.60,.88):vec3(.90,.27,.14),p,n);}
 void main(){
   vec3 d=normalize(wpos(vUv,1.)-uCam),v=-d,cn,nb=TX(uB).xyz,nr=TX(uR).xyz;float zb=TX(uBd).r,zr=TX(uRd).r,tb=1e9,tr=1e9,tg=1e9,tt=1e9;int ib=1,ir=2;
   if(zb<1.)tb=distance(wpos(vUv,zb),uCam);if(zr<1.)tr=distance(wpos(vUv,zr),uCam);
@@ -90,9 +95,8 @@ void main(){
   if(iR){tr=tc-1e-3;ir=4;nr=cn;}else if(iB&&tr>tc)tr=1e9;else tr-=RPULL;   // the red surface runs along the blue one and is taken a hair nearer
   if(iB){tb=tc;ib=3;nb=cn;}
   if(d.z<0.&&uCam.z>uZ0)tg=(uZ0-uCam.z)/d.z;
-  vec3 K=vec3(0);if(uHasT==1){float z=TX(uTd).r;if(z<1.){tt=distance(wpos(vUv,z),uCam);K=inv(TX(uT).rgb);}}
+  vec3 K=vec3(0);if(uHasT==1){float z=TX(uTd).r;if(z<1.){tt=distance(wpos(vUv,z),uCam);K=lin(TX(uT).rgb);}}
   float t=tg;int id=tg<1e8?0:-1;vec3 n=vec3(0,0,1),c;
-#ifndef GLASS
   if(uTr==0){
     if(tb<t){t=tb;id=ib;n=nb;}if(tr<t){t=tr;id=ir;n=nr;}
     c=tt<t?K:shade(id,t,n,d);
@@ -102,71 +106,47 @@ void main(){
     if(tr<min(tt,tg))c=mix(c,shade(ir,tr,nr,d),.40*q);
     if(!rf&&tb<min(tt,tg))c=mix(c,shade(ib,tb,nb,d),.30*q);
   }
-#else
-  if(uTr==0&&tr<t){t=tr;id=ir;n=nr;}
-  c=tt<t?K:shade(id,t,n,d);
-  if(uTr==1&&tr<min(tt,tg))c=mix(c,shade(ir,tr,nr,d),tt<tg?.2:.45);
-  {vec4 G=TX(uG);c*=exp(-vec3(.090,.034,.010)*min(G.g,14.));c+=vec3(.30,.56,1.)*(1.-exp(-G.r*.20))*1.5;
-   if(tb<1e8&&!iB&&tb<tt){vec3 m=normalize(nb);if(dot(m,v)<0.)m=-m;float f=.04+.96*pow(1.-clamp(dot(m,v),0.,1.),5.);c=mix(c,env(reflect(-v,m),.1),min(f*1.3,1.));}
-   if(iB&&!iR&&tc<tt)c=mix(c,vec3(.55,.75,1.)*1.8,.22);}
-#endif
   o=vec4(c,1.);}
-`;
-// lamps of a studio, seen in the glossy surfaces
-const STUDIO=`float bx(vec3 r,vec3 c,vec3 a,vec3 b,vec2 s,float f){float z=dot(r,c);if(z<=0.)return 0.;vec2 q=vec2(dot(r,a),dot(r,b))/z;vec2 w=smoothstep(s+f,s-f,abs(q));return w.x*w.y;}
-vec3 env(vec3 r,float rough){vec3 c=mix(vec3(.45,.48,.52),vec3(.16,.19,.25),smoothstep(-.1,.6,r.z));if(r.z<0.)c=mix(c,vec3(.55),min(1.,-r.z*2.));
-  vec3 k=normalize(vec3(.55,-.25,.75));vec3 a=normalize(cross(vec3(0,0,1),k)),b=cross(k,a);c+=vec3(5.5,5.3,5.)*bx(r,k,a,b,vec2(.40,.27),.26);
-  k=normalize(vec3(-.2,.95,.4));a=normalize(cross(vec3(0,0,1),k));b=cross(k,a);c+=vec3(2.2,2.4,2.7)*bx(r,k,a,b,vec2(.22,.7),.24);
-  k=normalize(vec3(.75,-.9,.25));a=normalize(cross(vec3(0,0,1),k));b=cross(k,a);c+=vec3(1.8,1.8,1.9)*bx(r,k,a,b,vec2(.1,.8),.20);return c;}
 `;
 const NOISE=`float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float grain(vec3 p){return .5*vn(p*6.)+.3*vn(p*13.)+.2*vn(p*27.);}
 `;
-const LIGHTBG=k=>`vec3 back(vec3 d){return mix(vec3(.62,.66,.71),vec3(1.05,1.10,1.16),smoothstep(-.75,.15,d.z))*${k.toFixed(2)};}vec3 gcol(){return vec3(.60,.62,.64);}
-`;
-const DARKBG=`vec3 back(vec3 d){return mix(vec3(.018,.021,.028),vec3(.05,.058,.075),smoothstep(-.7,.2,d.z));}vec3 gcol(){return vec3(.055,.06,.07);}
-`;
-const PLAIN=`vec3 finish(int id,vec3 p,vec3 n,vec3 v,float ao,vec3 c){return c;}
-`;
 // ------------------------------ looks ------------------------------
-// mat(id,p): colour and finish of the outer wall (1: safe set, 2: asymptotic) and of the face of the cut (3 and 4)
-const L0={key:[.45,-.45,.72],keySize:.28,keyCol:[1,.96,.9],keyI:2.7,skyI:.95,skyLow:.02,zen:[.95,1,1.08],hor:[.62,.68,.78],exp:.40};
+// shine and spec: width and strength of the highlights (50 and 0.2 in the usual drawing); deep: how much the narrow places
+// darken (0 to 1); grain: of the matt finish; keySize: width of the lamp, that makes the shadows softer
+const L0={key:[.6097,-.2710,.7452],keyCol:[1,1,1],keyI:1,skyI:1.15,skyLow:.02,zen:[.95,1,1.08],hor:[.62,.68,.78]};
 const LOOK={
-porcelain:[{},NOISE+LIGHTBG(1.9)+PLAIN+`M mat(int id,vec3 p){float g=grain(p);if(id==1)return M(vec3(.022,.085,.36),vec3(.04),vec3(1),.5,1.,0.,0.);if(id==2)return M(vec3(.56,.04,.018),vec3(.04),vec3(1),.5,.8,0.,0.);
-  if(id==3)return M(vec3(.86,.82,.74)*(.86+.22*g),vec3(.03),vec3(1),.85,0.,0.,.20);return M(vec3(.74,.125,.045)*(.84+.26*g),vec3(.03),vec3(1),.85,0.,0.,.20);}`],
-clay:[{keySize:.36,skyI:1.15,exp:.42},NOISE+LIGHTBG(1.8)+PLAIN+`M mat(int id,vec3 p){float g=.88+.2*grain(p*1.4);if(id==1)return M(vec3(.10,.235,.52)*g,vec3(.02),vec3(1),1.,0.,0.,0.);if(id==2)return M(vec3(.62,.085,.04)*g,vec3(.02),vec3(1),1.,0.,0.,0.);
-  if(id==3)return M(vec3(.40,.60,.88)*g,vec3(.02),vec3(1),1.,0.,0.,.26);return M(vec3(.90,.27,.14)*g,vec3(.02),vec3(1),1.,0.,0.,.26);}`],
-resin:[{keyI:3.4,skyI:.8,key:[-.25,-.75,.6],exp:.46},LIGHTBG(1.7)+PLAIN+`M mat(int id,vec3 p){if(id==1)return M(vec3(.02,.16,.60),vec3(.04),vec3(1.1,.42,.10),.35,1.,1.1,0.);if(id==2)return M(vec3(.85,.07,.015),vec3(.04),vec3(.10,.75,1.2),.35,1.,.9,0.);
-  if(id==3)return M(vec3(.04,.24,.74),vec3(.04),vec3(1.0,.34,.08),.3,.7,1.2,.26);return M(vec3(.95,.12,.02),vec3(.04),vec3(.10,.7,1.2),.3,.7,1.,.26);}`],
-metal:[{keyI:3.0,exp:.52},NOISE+LIGHTBG(1.4)+`vec3 finish(int id,vec3 p,vec3 n,vec3 v,float ao,vec3 c){if(id>=3){vec3 a=abs(n.x)>.7?vec3(1,0,0):abs(n.y)>.7?vec3(0,1,0):vec3(0,0,1),q=p-uC;q-=a*dot(q,a);float r=length(q);vec3 t=normalize(cross(a,q));
-  float s=0.;for(int i=0;i<16;i++){vec3 h=normalize(v+uL[i]);float k=dot(h,t);float th,o_=occ(i,p,n,th);s+=o_*dot(uLc[i],vec3(.33))*pow(max(0.,1.-k*k),70.);}
-  float l=vn(vec3(r*16.,1.3,.7))*.6+vn(vec3(r*45.,2.3,.2))*.4;c=(id==3?vec3(.62,.64,.67):vec3(.86,.36,.19))*(.52*ao+s*.62)*(.72+.5*l);}return c;}
-M mat(int id,vec3 p){if(id==1)return M(vec3(.006,.03,.12),vec3(.06,.22,.74),vec3(1),.42,.5,0.,0.);if(id==2)return M(vec3(.06,.008,.002),vec3(.90,.24,.09),vec3(1),.42,.4,0.,0.);
-  return M(vec3(.4),vec3(.5),vec3(1),.5,.0,0.,.2);}`],
-dark:[{dark:true,amb:.22,keyI:4.2,skyI:.42,key:[.25,-.75,.62],keySize:.2,zen:[.45,.65,1.2],hor:[.2,.28,.5],keyCol:[1,.92,.82],exp:.44},NOISE+DARKBG+PLAIN+`M mat(int id,vec3 p){float g=grain(p);if(id==1)return M(vec3(.02,.10,.44),vec3(.04),vec3(1),.45,.7,0.,0.);if(id==2)return M(vec3(.78,.075,.02),vec3(.04),vec3(1),.45,.6,0.,0.);
-  if(id==3)return M(vec3(.80,.80,.78)*(.86+.22*g),vec3(.03),vec3(1),.85,0.,0.,.2);return M(vec3(.95,.20,.06)*(.84+.26*g),vec3(.03),vec3(1),.85,0.,0.,.2);}`],
-glass:[{glass:true,skyI:1.1},LIGHTBG(1.9)+PLAIN+`M mat(int id,vec3 p){if(id==2)return M(vec3(.78,.06,.02),vec3(.04),vec3(1),.4,.8,0.,0.);return M(vec3(.95,.20,.08),vec3(.04),vec3(1),.5,.3,0.,.2);}`]};
+h1:{shine:26,spec:.12,deep:.45,grain:0,keySize:.14},
+h2:{shine:14,spec:.075,deep:.65,grain:.35,keySize:.24},
+h3:{shine:7,spec:.04,deep:.85,grain:.8,keySize:.36}};
 let name='',st=null,mShade=null;
 const made={};
 function set(n){
   if(!n){name='';st=null;free();return;}
-  name=n;st=Object.assign({},L0,LOOK[n][0]);U.uExp.value=st.exp;
-  mShade=made[n]||(made[n]=raw(VQ,(st.glass?'#define GLASS\n':'')+'#define RPULL .055\n#define TILE '+TILE+'.\n#define TEX '+(1024/TILE).toFixed(4)+'\n#define AMB '+(st.amb||.38).toFixed(3)+'\n'+LIT+STUDIO+LOOK[n][1]+MAIN,SUM));
+  name=n;st=Object.assign({},L0,LOOK[n]);const f=v=>v.toFixed(4);
+  mShade=made[n]||(made[n]=raw(VQ,`#define RPULL .055
+#define TILE ${TILE}.
+#define TEX ${f(1024/TILE)}
+#define SHINE ${f(st.shine)}
+#define SPEC ${f(st.spec)}
+#define DEEP ${f(st.deep)}
+#define GRAIN ${f(st.grain)}
+`+LIT.replace('// what reaches p',NOISE+'// what reaches p')+MAIN,SUM));
   fresh=true;
 }
 
 // ------------------------------ targets, sets and light ------------------------------
-let W=0,H=0,rtB,rtR,rtP,rtG,rtT,rtC,rtA=null;
+let W=0,H=0,rtB,rtR,rtP,rtT,rtC,rtA=null;
 const NEAR={minFilter:T.NearestFilter,magFilter:T.NearestFilter,generateMipmaps:false,stencilBuffer:false};
 function target(w,h,p,depth){const t=new T.WebGLRenderTarget(w,h,Object.assign({type:T.HalfFloatType,format:T.RGBAFormat,depthBuffer:!!depth},NEAR,p));if(depth)t.depthTexture=new T.DepthTexture(w,h,T.UnsignedIntType);return t;}
-function free(){[rtB,rtR,rtP,rtG,rtT,rtC,rtA].forEach(t=>{if(t){if(t.depthTexture)t.depthTexture.dispose();t.dispose();}});rtB=rtR=rtP=rtG=rtT=rtC=rtA=null;W=H=0;sS.geometry=sA.geometry=none;}
+function free(){[rtB,rtR,rtP,rtT,rtC,rtA].forEach(t=>{if(t){if(t.depthTexture)t.depthTexture.dispose();t.dispose();}});rtB=rtR=rtP=rtT=rtC=rtA=null;W=H=0;sS.geometry=sA.geometry=none;}
 function size(){
   const w=R.domElement.width,h=R.domElement.height;
   if(!rtA)rtA=target(TILE*ATL,TILE*ATL,{type:T.UnsignedByteType,format:T.RedFormat},true);
   if(w===W&&h===H)return false;
-  [rtB,rtR,rtP,rtG,rtT,rtC].forEach(t=>{if(t){if(t.depthTexture)t.depthTexture.dispose();t.dispose();}});
-  W=w;H=h;rtB=target(w,h,{},true);rtR=target(w,h,{},true);rtP=target(w,h);rtG=target(w,h);
+  [rtB,rtR,rtP,rtT,rtC].forEach(t=>{if(t){if(t.depthTexture)t.depthTexture.dispose();t.dispose();}});
+  W=w;H=h;rtB=target(w,h,{},true);rtR=target(w,h,{},true);rtP=target(w,h);
   rtT=target(w,h,{type:T.UnsignedByteType,encoding:T.sRGBEncoding},true);rtC=target(w,h,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
   U.uAll.value.set(w,h);return true;
 }
@@ -204,6 +184,7 @@ function sync(){   // the sets of the scene as they are now; false while there i
   let ch=false;
   [[sS,L.safe],[sA,L.asym]].forEach(([m,g])=>{const s=g.children[0],q=s?smooth(s.geometry):none;if(m.geometry!==q){m.geometry=q;ch=true;}if(s){s.updateWorldMatrix(true,false);m.matrix.copy(s.matrixWorld);m.matrixWorld.copy(s.matrixWorld);}});
   if(ch){fresh=true;
+    [[U.uBlue,L.safe],[U.uRed,L.asym]].forEach(([u,g])=>{const s=g.children[0];if(s)u.value.set(s.material.color.r,s.material.color.g,s.material.color.b);});   // the colours of the page
     U.uC.value.copy(b.min).add(b.max).multiplyScalar(.5);U.uRad.value=.51*b.min.distanceTo(b.max);U.uZ0.value=b.min.z-2;}
   return sS.geometry!==none;
 }
@@ -223,7 +204,7 @@ function tile(i,it){   // map of depths of the light i; with it, in a new direct
   oc.left=oc.bottom=-r;oc.right=oc.top=r;oc.near=0;oc.far=2*r;oc.up.set(Math.abs(d.z)>.95?1:0,0,Math.abs(d.z)>.95?0:1);oc.position.copy(U.uC.value).addScaledVector(d,r);oc.lookAt(U.uC.value);oc.updateMatrixWorld();oc.updateProjectionMatrix();
   U.uLm.value[i].multiplyMatrices(oc.projectionMatrix,oc.matrixWorldInverse);
   rtA.viewport.set(x,y,TILE,TILE);rtA.scissor.set(x,y,TILE,TILE);rtA.scissorTest=true;R.setRenderTarget(rtA);R.clear();
-  const v=o.vis;if(v.safe&&!st.glass)pass(scS,mDepth,oc);else if(v.asym&&sA.geometry!==none)pass(scA,mDepth,oc);
+  const v=o.vis;if(v.safe)pass(scS,mDepth,oc);else if(v.asym&&sA.geometry!==none)pass(scA,mDepth,oc);
 }
 function pass(sc,m,c){sc.overrideMaterial=m;R.render(sc,c);}
 
@@ -242,8 +223,7 @@ function draw(s,seed,jx,jy,taps,add){
   on(rtP);R.clear();if(n){if(v.safe){U.uOut.value=turn(sS.geometry);pass(scS,mCountS,lc);}if(hasA){U.uOut.value=turn(sA.geometry);pass(scA,mCountA,lc);}}
   if(hasT){on(rtT);R.clear();o.drawOthers(lc,w,h);}
   U.uRd.value=rtR.depthTexture;U.uTd.value=rtT.depthTexture;
-  if(st.glass){on(rtG);R.clear();if(v.safe)pass(scS,mWalls,lc);}
-  U.uB.value=rtB.texture;U.uBd.value=rtB.depthTexture;U.uR.value=rtR.texture;U.uPar.value=rtP.texture;U.uG.value=rtG.texture;U.uT.value=rtT.texture;U.uAtl.value=rtA.depthTexture;
+  U.uB.value=rtB.texture;U.uBd.value=rtB.depthTexture;U.uR.value=rtR.texture;U.uPar.value=rtP.texture;U.uT.value=rtT.texture;U.uAtl.value=rtA.depthTexture;
   on(rtC);if(!add)R.clear();quad.material=mShade;R.render(qScene,qCam);
 }
 function show(k){U.uAcc.value=rtC.texture;U.uK.value=1/k;R.setRenderTarget(null);quad.material=mShow;R.render(qScene,qCam);}
@@ -277,5 +257,5 @@ function frame(moved,move,scn){
   if(ptr>=NL){draw(1,acc,halton(acc,2)-.5,halton(acc,3)-.5,20,true);acc++;ptr=0;}
   show(acc);return end(false);
 }
-return{set,frame,get dark(){return!!(st&&st.dark);},get name(){return name;},get state(){return{acc,stale,K,mpx,W,H};},set speed(k){K=k;}};
+return{set,frame,get name(){return name;},get state(){return{acc,stale,K,mpx,W,H};},set speed(k){K=k;}};
 };
