@@ -232,6 +232,7 @@ input[type=range]:disabled{opacity:.35}
 #v1d .plot-ctl .btn{padding:2px 9px;font-size:13px;box-shadow:none}
 #t3-panel{position:absolute;top:8px;left:8px;width:260px;z-index:10;padding:12px 11px 13px;border-radius:14px;
   background:rgba(255,255,255,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 0 0 1px var(--line),0 8px 28px rgba(28,36,48,.10)}
+#t3-viewer.soft>#t3-panel{backdrop-filter:none;-webkit-backdrop-filter:none}   /* the panel hardly lets anything be seen through it, and to blur that costs time in each picture */
 .t3-sel{display:flex;gap:8px;margin-top:10px}
 .t3-sel label{display:flex;align-items:center;gap:7px;font-size:15px;color:var(--ink2);white-space:nowrap}
 .t3-sel label:last-child{flex:1;min-width:0}
@@ -4775,11 +4776,8 @@ const MAP_CONFIG = {
       {value:'0.30,0.20', label:'(0.3, 0.2)'}
     ],
     getURLs: function(dt, xu) {
-      var base = 'batch_lorenz_N2001_dt' + dt + '_xi' + xu[0] + '_u' + xu[1];
-      return {
-        safe: BASE_URL + 'drc2/' + base + '_safe_ds2_s0.50_t0.50_z40.drc',
-        asym: BASE_URL + 'drc2/' + base + '_asym_ds1_s0.15_t0.50.drc'
-      };
+      var base = 'lorenz/lorenz_dt' + dt + '_xi' + (+xu[0]) + '_u' + (+xu[1]);
+      return {safe: base + '_safe.drc', asym: base + '_asym.drc'};
     },
     equilibria: function() {
       var sq = Math.sqrt(8/3 * 19);
@@ -4831,11 +4829,8 @@ const MAP_CONFIG = {
       {value:'0.004083,0.002917', label:'(0.004, 0.003)'}
     ],
     getURLs: function(dt, xu) {
-      var base = 'mccann_yodzis_dt' + dt + '_xi' + xu[0] + '_u' + xu[1];
-      return {
-        safe: BASE_URL + 'mccann_yodzis/' + base + '_safe_ds2_s0.50_t0.50.drc',
-        asym: BASE_URL + 'mccann_yodzis/' + base + '_asym_ds1_s0.15_t0.50.drc'
-      };
+      var base = 'mccann/mccann_dt' + dt + '_xi' + xu[0] + '_u' + xu[1];
+      return {safe: base + '_safe.drc', asym: base + '_asym.drc'};
     },
     equilibria: function() { return null; },
     camDist: 3.5,
@@ -4939,7 +4934,7 @@ MAP_CONFIG.chua=siteFlow('chua',{dt:['1.5','2','3'],start:['2','0.03,0.02'],xu:[
   box:[[-3.2,3.2],[-2.2,2.2],[-4.6,4.6]],rhs:(x,y,z)=>{const g=-5/7*x-3/14*(Math.abs(x+1)-Math.abs(x-1));return[15.6*(y/4-x-g),4*(x+z)-y,-5.55*y];},dtRK4:0.004,stK:3,groundSize:16});
 
 // Length in KB of the two files of each case of this site, by interval and disturbance (see loadAndBuild)
-const SIZES={'rossler':{'12,0.3':[2193,1505],'12,0.6':[1906,1491],'6,0.06':[6617,2638],'6,0.15':[1870,1283],'6,0.3':[1542,1182],'6,0.6':[1348,1089],'9,0.15':[2320,1510],'9,0.3':[1837,1339],'9,0.6':[1587,1191]},'halvorsen':{'1.5,0.3':[2468,1643],'1.5,0.6':[2149,1513],'1.5,0.9':[1924,1443],'1,0.09':[8466,3029],'1,0.3':[2203,1518],'1,0.6':[1789,1302],'1,0.9':[1713,1299],'2,0.3':[2258,1644],'2,0.6':[2147,1556],'2,0.9':[2022,1482]},'chua':{'1.5,0.15':[1490,1135],'1.5,0.3':[1237,974],'2,0.03':[7704,3036],'2,0.09':[1581,1215],'2,0.15':[1430,1108],'2,0.3':[1280,1031],'3,0.09':[1894,1356],'3,0.15':[1688,1268],'3,0.3':[1490,1215]}};
+const SIZES={'rossler':{'12,0.3':[1302,788],'12,0.6':[1057,780],'6,0.06':[3252,1195],'6,0.15':[1058,736],'6,0.3':[996,738],'6,0.6':[967,750],'9,0.15':[1392,774],'9,0.3':[1056,756],'9,0.6':[1001,762]},'halvorsen':{'1.5,0.3':[1453,870],'1.5,0.6':[1276,831],'1.5,0.9':[1149,835],'1,0.09':[3094,1393],'1,0.3':[1311,814],'1,0.6':[1080,805],'1,0.9':[1075,810],'2,0.3':[1297,858],'2,0.6':[1247,853],'2,0.9':[1190,851]},'chua':{'1.5,0.15':[994,759],'1.5,0.3':[971,739],'2,0.03':[3336,1361],'2,0.09':[989,756],'2,0.15':[998,756],'2,0.3':[980,763],'3,0.09':[1108,771],'3,0.15':[1000,771],'3,0.3':[1003,794]},'mccann':{'100,0.01':[1079,776],'100,0.02':[879,784],'100,0.06':[804,763],'100,0.1':[803,763],'150,0.02':[1170,812],'150,0.06':[1097,810],'150,0.1':[1122,817],'50,0.004083':[1081,774],'50,0.01':[801,763],'50,0.02':[801,762],'50,0.06':[783,747],'50,0.1':[770,735]},'lorenz':{'1.2,1.50':[753,674],'1.2,0.60':[757,660],'1.2,0.30':[796,670],'2.4,1.50':[801,706],'2.4,0.60':[809,680],'2.4,0.30':[832,715],'3.6,1.50':[1084,758],'3.6,0.60':[1330,790],'3.6,0.30':[1880,830]}};
 
 // The Hénon 3D map has no stored trajectories. Its orbits are computed here, the controlled one with the
 // safe surface (parts/mesh3d.js). n is the number of iterations of the map between two controls.
@@ -5042,7 +5037,8 @@ function setup(){
   scene.background=new THREE.Color(0xeef1f5);
   cam=new THREE.PerspectiveCamera(35,1,0.1,800);
   cam.up.set(0,0,1);
-  R=new THREE.WebGLRenderer({antialias:true});
+  // sets3d.js smooths the edges itself and has its own depths: the canvas does without those of the browser, that would only slow it down
+  lean=softCan();R=new THREE.WebGLRenderer({antialias:!lean,depth:!lean,stencil:!lean});
   const[vw0,vh0]=vpSize();
   R.setSize(vw0,vh0);
   R.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -5205,7 +5201,13 @@ function loop(){
 }
 // ---- sets3d.js draws the sets, with soft shadows. Here is what it needs of the scene. Where it cannot run (no WebGL 2), sets
 // is null and three.js draws the scene, with the materials given below ----
-let sets=null,corner=false,plain=false;
+let sets=null,corner=false,plain=false,lean=false;
+function softCan(){
+  if(plain||!window.PCSets3D)return false;
+  try{const g=document.createElement('canvas').getContext('webgl2');if(!g)return false;
+    const ok=!!(g.getExtension('EXT_color_buffer_float')||g.getExtension('EXT_color_buffer_half_float')),x=g.getExtension('WEBGL_lose_context');if(x)x.loseContext();return ok;
+  }catch(e){return false;}
+}
 // The graphics card has not been able to draw the sets in this way: the view starts again with the plain drawing
 function goPlain(){
   if(plain)return;plain=true;sets=null;corner=false;console.warn('3D: plain drawing');
@@ -5241,14 +5243,14 @@ function lightReady(seq){
 }
 const LIGHT_WAIT=Number((location.search.match(/light=(\d+)/)||[])[1])||5000;
 // the trajectories, and the fixed points with their names, seen by the camera c in a picture of w x h points
-function drawOthers(c,w,h){
+function drawOthers(c,w,h,moving){
   const hide=[layers.safe,layers.asym,grpCut,ground],was=hide.map(x=>x.visible),bg=scene.background,names=grpBase.children.filter(m=>m.isSprite),mob=PC.isMobile(),k=w/vpSize()[0];
   const faint=[...layers.traj.children,...layers.unctrl.children].filter(m=>!m.material.depthWrite);
   hide.forEach(x=>{x.visible=false;});scene.background=null;
   names.forEach(m=>{m.userData.m=m.material;m.material=m.userData.cut||(m.userData.cut=new THREE.SpriteMaterial({map:m.material.map,alphaTest:0.5}));});
   faint.forEach(m=>{m.material.depthWrite=true;});
-  threadRes.value.set(w/2,h/2);threadPx.value=(mob?1.2:1.5)*k;dotPx.value=6*k;
-  R.render(scene,c);
+  threadRes.value.set(w/2,h/2);threadPx.value=(mob?1.2:1.5)*k;dotPx.value=6*k;threadSoft.value=moving?.8/threadPx.value:0;
+  R.render(scene,c);threadSoft.value=0;
   faint.forEach(m=>{m.material.depthWrite=false;});
   names.forEach(m=>{m.material=m.userData.m;});hide.forEach((x,i)=>{x.visible=was[i];});scene.background=bg;
 }
@@ -5407,6 +5409,7 @@ function clearGroup(g){
 // shaded across its width like a round wire: lighter along the axis, dark at the rim. Threads that run side by
 // side or cross are then told apart, and nearer threads cover and stand out from those behind them.
 const threadRes={value:null},threadPx={value:1};      // half size of the picture and width of a thread, in device pixels
+const threadSoft={value:0};      // part of the width over which its shades are averaged, while the scene moves
 const THREAD_VS=`
 attribute vec3 iA;attribute vec3 iB;
 uniform vec2 res;uniform float px;uniform vec3 ctr;uniform float rad;
@@ -5424,11 +5427,14 @@ void main(){
   gl_Position=p;
 }`;
 const THREAD_FS=`
-uniform vec3 col;uniform vec3 rim;uniform vec3 shine;
+uniform vec3 col;uniform vec3 rim;uniform vec3 shine;uniform float soft;
 varying float vX;varying float vD;
+vec3 wire(float x){
+  float h=sqrt(max(0.,1.-x*x));                        // 1 on the axis of the wire, 0 at its rim
+  return mix(rim,col,smoothstep(.25,.8,h))+shine*pow(h,5.);
+}
 void main(){
-  float h=sqrt(max(0.,1.-vX*vX));                      // 1 on the axis of the wire, 0 at its rim
-  vec3 c=mix(rim,col,smoothstep(.25,.8,h))+shine*pow(h,5.);
+  vec3 c=soft>0.?(wire(max(vX-soft,-1.))+wire(vX)+wire(min(vX+soft,1.)))/3.:wire(vX);
   c*=1.-.3*smoothstep(-.7,1.,vD);                      // threads at the back are a little darker
   gl_FragColor=vec4(c,1.);
 }`;
@@ -5458,7 +5464,7 @@ function threadMesh(arr,color,res,px){
   g.instanceCount=n-1;
   const look=THREAD_LOOK[color],C=c=>{const k=new THREE.Color(c);return new THREE.Vector3(k.r,k.g,k.b);};
   const m=new THREE.Mesh(g,new THREE.ShaderMaterial({vertexShader:THREAD_VS,fragmentShader:THREAD_FS,side:THREE.DoubleSide,
-    uniforms:{res,px,col:{value:C(color)},rim:{value:C(look.rim)},shine:{value:C(look.shine)},
+    uniforms:{res,px,soft:threadSoft,col:{value:C(color)},rim:{value:C(look.rim)},shine:{value:C(look.shine)},
       ctr:{value:new THREE.Vector3((lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2)},rad:{value:size/2}}}));
   m.frustumCulled=false;m.userData.n=n-1;return m;
 }
@@ -5784,8 +5790,8 @@ function onMapChange(){
 
 function boot(){
   showLoading('Loading the 3D viewer','Connecting');
-  Promise.all([PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)),PC.loadScript('sets3d.js?7').catch(()=>{})]).then(()=>{
-    if(!ready){setup();setupSets();ready=true;}
+  Promise.all([PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)),PC.loadScript('sets3d.js?8').catch(()=>{})]).then(()=>{
+    if(!ready){setup();setupSets();if(lean&&!sets){goPlain();return;}ready=true;}
     resize();loadAndBuild();
   }).catch(err=>{
     console.error(err);
