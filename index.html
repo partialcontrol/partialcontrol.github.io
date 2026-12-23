@@ -986,7 +986,7 @@ body.guide-push #guide{box-shadow:none}
         <button id="t3-bAsym" class="lay on" aria-pressed="true"><i class="sw" style="--c:#cc2211"></i><span>Asymptotic<span class="long"> safe set</span></span></button>
         <div class="lay-len cut" id="t3-rowCut"><span>Cut</span><div class="cut-ax" id="t3-cutAx" role="group" aria-label="Axis of the cut"><button data-ax="0" class="on" aria-pressed="true">x</button><button data-ax="1" aria-pressed="false">y</button><button data-ax="2" aria-pressed="false">z</button></div><button id="t3-corner" aria-pressed="false" hidden title="Corner: takes away only what the cuts of two or three axes have in common" aria-label="Corner cut"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM12 7.25l4.25 2.25v5L12 16.75 7.75 14.5v-5zM12 12V7.25M12 12l4.25 2.5M12 12l-4.25 2.5M16.25 9.5 20.5 7M7.75 9.5 3.5 7M12 16.75v4.75"/></svg></button><input type="range" id="t3-cut" min="0" max="100" step="0.5" value="0" aria-label="Depth of the cut along the chosen axis"></div>
         <div class="lay-row" id="t3-rowTraj"><button id="t3-bTraj" class="lay" aria-pressed="false"><i class="sw ln" style="--c:var(--trj,var(--ctrl))"></i><span>Controlled<span class="long"> trajectory</span></span></button><button id="t3-bRecomp" class="ico" title="New controlled trajectory" aria-label="New controlled trajectory">&#x21bb;</button></div>
-        <div class="lay-len" id="t3-rowLen"><span><i></i>Length</span><input type="range" id="t3-len" min="1" max="100" step="1" value="10" aria-label="Length of the controlled trajectory that is drawn"></div>
+        <div class="lay-len" id="t3-rowLen"><span><i></i>Length</span><input type="range" id="t3-len" min="1" max="100" step="1" value="100" aria-label="Length of the controlled trajectory that is drawn"></div>
         <div class="lay-row" id="t3-rowUnctrl"><button id="t3-bUnctrl" class="lay" aria-pressed="false"><i class="sw ln" style="--c:var(--unctrl)"></i><span>Uncontrolled<span class="long"> trajectory</span></span></button><button id="t3-bRecompU" class="ico" title="New uncontrolled trajectory" aria-label="New uncontrolled trajectory">&#x21bb;</button></div>
       </div>
       <p class="t3-note">Safe sets only. Safety functions are not shown in 3D: a function of three variables cannot be drawn as a surface.</p>
@@ -4788,7 +4788,7 @@ const MAP_CONFIG = {
     camEl: 0.45,
     hasTraj: true,
     trajURL: function(dt, xu, idx) {
-      return BASE_URL + 'traj_ctrl_dt' + dt + '_xi' + xu[0] + '_u' + xu[1] + '_' + idx + '.bin.gz';
+      return 'lorenz/lorenz_dt' + dt + '_xi' + (+xu[0]) + '_u' + (+xu[1]) + '_traj' + idx + '.bin.gz';
     },
     rk4: function(sx,sy,sz,dtT) {
       var SG=10,BP_=8/3,RP=20;
@@ -4838,7 +4838,7 @@ const MAP_CONFIG = {
     camEl: 0.45,
     hasTraj: true,
     trajURL: function(dt, xu, idx) {
-      return BASE_URL + 'mccann_yodzis/traj_mccann_dt' + dt + '_xi' + xu[0] + '_u' + xu[1] + '_' + idx + '.bin.gz';
+      return 'mccann/mccann_dt' + dt + '_xi' + xu[0] + '_u' + xu[1] + '_traj' + idx + '.bin.gz';
     },
     rk4: function(sx,sy,sz,dtT) {
       var K=0.99,s=0.07,xc=0.4,yc=2.009,xp=0.08,xi=0.08,yp=2.876,R0=0.16129,C0=0.5;
@@ -4915,13 +4915,13 @@ const MAP_CONFIG = {
 // Rössler, Halvorsen and Chua: flows whose trajectories leave Q and go to infinity when chaos ends. Their files are in the
 // folder of the same name of this site. rhs(x,y,z) is the vector field; the uncontrolled trajectory is drawn until it is
 // well outside Q (box). Their safe sets are made of separate sheets, one inside another, and all of them are drawn.
-// start: the interval and the pair of bounds with which each one opens. len: how much of the controlled trajectory is drawn at first, in per cent.
+// start: the interval and the pair of bounds with which each one opens.
 const rk4Of=f=>(x,y,z,h)=>{
   const a=f(x,y,z),b=f(x+h/2*a[0],y+h/2*a[1],z+h/2*a[2]),c=f(x+h/2*b[0],y+h/2*b[1],z+h/2*b[2]),d=f(x+h*c[0],y+h*c[1],z+h*c[2]);
   return[x+h/6*(a[0]+2*b[0]+2*c[0]+d[0]),y+h/6*(a[1]+2*b[1]+2*c[1]+d[1]),z+h/6*(a[2]+2*b[2]+2*c[2]+d[2])];};
 const siteFlow=(name,o)=>{
   const file=(dt,xu)=>name+'/'+name+'_dt'+dt+'_xi'+xu[0]+'_u'+xu[1],B=o.box;
-  return Object.assign({equilibria:()=>null,hasTraj:true,keepAll:true,len:100,rk4:rk4Of(o.rhs),
+  return Object.assign({equilibria:()=>null,hasTraj:true,keepAll:true,rk4:rk4Of(o.rhs),
     dtOptions:o.dt.map(v=>({value:v,label:v})),xuOptions:o.xu.map(p=>({value:p.join(','),label:'('+p.join(', ')+')'})),
     getURLs:(dt,xu)=>({safe:file(dt,xu)+'_safe.drc',asym:file(dt,xu)+'_asym.drc'}),
     trajURL:(dt,xu,i)=>file(dt,xu)+'_traj'+i+'.bin.gz',
@@ -4974,7 +4974,7 @@ function populate(mapKey){
   selDt.innerHTML='';$('selXU').innerHTML='';
   cfg.dtOptions.forEach(o=>{const opt=document.createElement('option');opt.value=o.value;opt.textContent=o.label;selDt.appendChild(opt);});
   if(cfg.start)selDt.value=cfg.start[0];
-  $('len').value=cfg.len||10;
+  $('len').value=100;
   fillXU(mapKey);
 }
 function panelInfo(mapKey){
@@ -5500,8 +5500,7 @@ function ptsToDots(arr,group,color,exit){
   [line,dots].forEach(m=>{m.position.z=cur.zOff;m.frustumCulled=false;m.userData.np=np;group.add(m);});
   line.userData.more=exit?1:0;
 }
-// The controlled trajectory is long and keeps returning to the same places: drawn whole it fills a band.
-// The slider chooses how much of it is drawn, from its start.
+// The slider chooses how much of the controlled trajectory is drawn, from its start.
 function applyLen(){
   wake(true);
   const f=$('len').value/100;
@@ -5849,8 +5848,8 @@ ${G.lines(["x'=bz","y'=cx+bz","z'=1+y-az^2"])}
 `<p>The control acts every ${g("n","n")} iterations of the map, here ${g("n="+dt,"n = "+dt)}: ${g("f","f")} is the map applied ${g("n","n")} times, and then the state receives a disturbance and a correction,</p>`:
 `<p>The flow is turned into a map: ${g("f(q)","f(q)")} is the point reached from ${g("q","q")} after a time ${g("\\Delta t="+dt,"Δt = "+dt)}. Once every ${DT} the state receives a disturbance and a correction,</p>`;
   const traj=cfg.isMap?
-`<p><b>Controlled trajectory</b> and <b>Uncontrolled trajectory</b> draw orbits as points, red with control and black without it, one point per control step, joined by faint lines that only show the order. They are computed here: ${g("n","n")} iterations, the disturbance and, in the controlled orbit, the smallest control that returns the point inside the blue surface. The round arrows draw a new orbit and <b>Length</b> sets how much of the controlled one is drawn.</p>`:
-`<p><b>Controlled trajectory</b> (amber) was computed in advance with these bounds. Every ${DT} the control puts the state back in the safe set${cfg.box?", at a point chosen at random among those within reach":""}: zoom in and the corrections appear as small jumps of the thread. ${cfg.len?"All of it is drawn, 300 controls; <b>Length</b> shortens it.":"It keeps returning to the same places, so only its first part is drawn; <b>Length</b> sets how much."} <b>Uncontrolled trajectory</b> (black) has the same kind of disturbance and no control; it is integrated here and ${SYS.end}. The round arrows draw a new one.</p>`;
+`<p><b>Controlled trajectory</b> and <b>Uncontrolled trajectory</b> draw orbits as points, red with control and black without it, one point per control step, joined by faint lines that only show the order. They are computed here: ${g("n","n")} iterations, the disturbance and, in the controlled orbit, the smallest control that returns the point inside the blue surface. The round arrows draw a new orbit, and <b>Length</b> shortens the controlled one.</p>`:
+`<p><b>Controlled trajectory</b> (amber) was computed in advance with these bounds. Every ${DT} the control puts the state back in the safe set${cfg.box?", at a point chosen at random among those within reach":""}: zoom in and the corrections appear as small jumps of the thread. It is drawn whole, with its ${currentMap==="mccann"?200:300} controls; <b>Length</b> shortens it. <b>Uncontrolled trajectory</b> (black) has the same kind of disturbance and no control; it is integrated here and ${SYS.end}. The round arrows draw a new one.</p>`;
   return{title:"Guide: "+SYS.title,html:`<h3>The system on screen</h3>
 ${SYS.what}
 <h3>The control problem</h3>
