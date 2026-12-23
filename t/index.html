@@ -5786,7 +5786,7 @@ function onMapChange(){
 
 function boot(){
   showLoading('Loading the 3D viewer','Connecting');
-  Promise.all([PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)),PC.loadScript('sets3d.js?8').catch(()=>{})]).then(()=>{
+  Promise.all([PC.loadScript(PC.THREE_URL).then(()=>PC.loadScript(DRACO_URL)),PC.loadScript('sets3d.js?1798036467').catch(()=>{})]).then(()=>{
     if(!ready){setup();setupSets();if(lean&&!sets){goPlain();return;}ready=true;}
     resize();loadAndBuild();
   }).catch(err=>{
