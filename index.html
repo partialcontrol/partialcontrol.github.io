@@ -4999,6 +4999,7 @@ function applyVis(){
     m.polygonOffset=glass;m.polygonOffsetFactor=0;m.polygonOffsetUnits=-2;
     m.stencilWrite=glass;m.stencilFunc=THREE.NotEqualStencilFunc;m.stencilRef=bit;m.stencilFuncMask=bit;m.stencilWriteMask=bit;m.stencilZPass=THREE.ReplaceStencilOp;
     ch.renderOrder=glass?order+0.1:0;m.needsUpdate=true;}));
+  pullRed();
   applyCut();
 }
 function tog(key){
@@ -5084,6 +5085,7 @@ function updateCam(){
   // the near plane follows the distance: with it fixed very close, the depth of far surfaces is too coarse to tell two that lie a hair apart
   const near=Math.max(0.1,Math.min(2,camDist*0.01));
   if(near!==cam.near){cam.near=near;cam.updateProjectionMatrix();}
+  if(thin)pullRed();
 }
 function camAxes(){
   const right=new THREE.Vector3(),up=new THREE.Vector3();
@@ -5261,7 +5263,16 @@ function frameHome(verts,faces,zOff,az,el,cx,cy,sc,base){
 // between SNAP_TOL/2 and SNAP_TOL the move fades out. Scene units: the scene is about 80 across, the two files
 // differ by about 0.02 on the wall, and the thinnest sheets of the safe set are about 0.3 thick. SNAP_EPS has to
 // clear the corners that the triangles of one surface cut on the other: with 0.015 the wall shows through in specks.
-const SNAP_TOL=0.1,SNAP_EPS=0.04;
+// Where the bounds are very small the layers are not much thicker than that, and moving the surface would fatten them and
+// close the gaps. There (thin) the surface is laid on the wall itself, and it is only the depth given to its points that
+// is taken RED_PULL nearer to the viewer when it is drawn (redUnits).
+const SNAP_TOL=0.1,SNAP_EPS=0.04,THIN_U=0.25,SNAP_TOL_THIN=0.07,SNAP_EPS_THIN=0.008,RED_PULL=0.055;
+let thin=false;
+const redUnits=()=>thin?-RED_PULL*cam.near*16777216/(camDist*camDist):0;   // in steps of the depth buffer, at the distance of the point looked at
+function pullRed(){
+  if(!layers)return;const u=redUnits();
+  layers.asym.children.forEach(ch=>{const m=ch.material;if(!m)return;const g=!ch.userData.depthOnly&&m.transparent;m.polygonOffset=u!==0||g;m.polygonOffsetFactor=0;m.polygonOffsetUnits=u-(g?2:0);});
+}
 function mkMesh(verts,faces,normals,color,opacity){
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(verts,3));
@@ -5475,6 +5486,7 @@ function build(safeGeom,asymGeom,cfg){
   const nv=av.length/3;
   cx/=nv;cy/=nv;cz/=nv;
   const zOff=-cz,sc=80/cfg.groundSize;
+  thin=!!cfg.keepAll&&readParams().curU0*sc<THIN_U;
   world.scale.setScalar(sc);
 
   // ground plane
@@ -5546,7 +5558,7 @@ function build(safeGeom,asymGeom,cfg){
   applyVis();
   // Asymptotic safe set: its surface is first laid on the wall of the safe set where it runs along it (see SNAP_TOL).
   // That is done aside while the rest of the scene gets ready, and the set comes in when it is finished
-  const seq=loadSeq,job=snapJob=meshSnapJob(av,sv,safeFaces,SNAP_TOL/sc,SNAP_EPS/sc);
+  const seq=loadSeq,job=snapJob=meshSnapJob(av,sv,safeFaces,(thin?SNAP_TOL_THIN:SNAP_TOL)/sc,(thin?SNAP_EPS_THIN:SNAP_EPS)/sc);
   return job.done.then(ok=>{
     if(snapJob===job)snapJob=null;
     if(!ok||seq!==loadSeq)return;
