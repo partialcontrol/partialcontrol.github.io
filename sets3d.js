@@ -170,6 +170,8 @@ function size(){
 }
 // what is kept of the light of the sky: sum: in the making; a, b: what is shown, from a to b; c: spare
 const keep=(w,h,p)=>({w,h,sum:target(w,h),a:target(w,h,Object.assign({},BYTE,p)),b:target(w,h,Object.assign({},BYTE,p)),c:target(w,h,Object.assign({},BYTE,p))});
+// until the light has been found, everything gets it whole
+function bright(k){const c=R.getClearColor(new T.Color()),a=R.getClearAlpha();R.setClearColor(0xffffff,1);[k.a,k.b].forEach(t=>{R.setRenderTarget(t);R.clear();});R.setRenderTarget(null);R.setClearColor(c,a);}
 const flat=keep(FL,FL,LIN);
 
 // ------------------------------ sets ------------------------------
@@ -214,9 +216,9 @@ function sync(){   // the sets of the scene as they are now; false while there i
   [[safe,G.safe,U.uBlue],[asym,G.asym,U.uRed]].forEach(([h,g,u])=>{
     const s=g.children[0]||null;if(h.src===s)return;
     if(h.sky){h.m.geometry.dispose();h.pos.dispose();drop([h.sky.sum,h.sky.a,h.sky.b,h.sky.c]);}
-    h.src=s;h.sky=h.pos=null;h.m.geometry=none;fresh=dirty=true;lit=false;job=0;lampLeft=NL;acc=0;
+    h.src=s;h.sky=h.pos=null;h.m.geometry=none;bright(flat);fresh=dirty=true;lit=false;job=0;lampLeft=NL;acc=0;
     if(!s)return;
-    const v=prepare(s.geometry);h.m.geometry=v.r;h.pos=v.q;h.turn=v.turn;h.sky=keep(BW,Math.ceil(v.n/BW));
+    const v=prepare(s.geometry);h.m.geometry=v.r;h.pos=v.q;h.turn=v.turn;h.sky=keep(BW,Math.ceil(v.n/BW));bright(h.sky);
     s.updateWorldMatrix(true,false);h.m.matrix.copy(s.matrixWorld);h.m.matrixWorld.copy(s.matrixWorld);U.uWorld.value.copy(s.matrixWorld);
     u.value.set(s.material.color.r,s.material.color.g,s.material.color.b);   // the colours of the page
     U.uC.value.copy(b.min).add(b.max).multiplyScalar(.5);U.uRad.value=.51*b.min.distanceTo(b.max);U.uZ0.value=b.min.z-.05*U.uRad.value;
@@ -262,8 +264,8 @@ function work(n){
     if(lampLeft&&(!skyLeft||(turnOf^=1))){lampMap(lampAt);lampAt=(lampAt+1)%NL;lampLeft--;lampNew=true;continue;}
     if(!job)dirty=false;
     skyStep(job++);
-    // the first time, all the directions at once; after a cut, what the first ones give is shown already
-    if(job>=SKY||!fresh&&(job===QUICK||job>QUICK&&dirty)){publish(fresh);if(job>=SKY)fresh=false;if(job>=SKY||dirty)job=0;}
+    // what the first directions give is shown already
+    if(job>=SKY||job===QUICK||job>QUICK&&dirty){publish(fresh);if(job>=SKY)fresh=false;if(job>=SKY||dirty)job=0;}
   }
   if(lampNew)full(mFloor,rtF);
   if(!lampLeft&&!job&&!dirty)lit=true;
