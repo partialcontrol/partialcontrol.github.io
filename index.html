@@ -4926,7 +4926,7 @@ const siteFlow=(name,o)=>{
     escapeCheck:(x,y,z)=>[x,y,z].some((v,k)=>{const m=0.15*(B[k][1]-B[k][0]);return v<B[k][0]-m||v>B[k][1]+m;})},o);};
 MAP_CONFIG.rossler=siteFlow('rossler',{dt:['6','9','12'],start:['6','0.06,0.04'],xu:[['0.6','0.4'],['0.3','0.2'],['0.15','0.1'],['0.06','0.04']],
   box:[[-4.5,8.5],[-8.5,3],[-0.5,17.5]],rhs:(x,y,z)=>[-y-z,x+0.58*y,2+z*(x-4)],dtRK4:0.01,stK:3,groundSize:30});
-MAP_CONFIG.halvorsen=siteFlow('halvorsen',{dt:['1','1.5','2'],start:['1','0.6,0.4'],xu:[['0.9','0.6'],['0.6','0.4'],['0.3','0.2']],
+MAP_CONFIG.halvorsen=siteFlow('halvorsen',{dt:['1','1.5','2'],start:['1','0.09,0.06'],xu:[['0.9','0.6'],['0.6','0.4'],['0.3','0.2'],['0.09','0.06']],
   box:[[-8,14],[-8,14],[-8,14]],rhs:(x,y,z)=>[-1.1*x-4*y-4*z+y*y,-1.1*y-4*z-4*x+z*z,-1.1*z-4*x-4*y+x*x],dtRK4:0.004,stK:2,groundSize:44});
 MAP_CONFIG.chua=siteFlow('chua',{dt:['1.5','2','3'],start:['2','0.03,0.02'],xu:[['0.3','0.2'],['0.15','0.1'],['0.09','0.06'],['0.03','0.02']],
   box:[[-3.2,3.2],[-2.2,2.2],[-4.6,4.6]],rhs:(x,y,z)=>{const g=-5/7*x-3/14*(Math.abs(x+1)-Math.abs(x-1));return[15.6*(y/4-x-g),4*(x+z)-y,-5.55*y];},dtRK4:0.004,stK:3,groundSize:16});
@@ -4955,7 +4955,7 @@ const vis={safe:true,asym:true,traj:false,unctrl:false};
 // ------------------------------ panel ------------------------------
 // Pairs (xi0, u0) offered at each control interval, counted from the largest. With a long interval the
 // safe sets of the smallest bounds are too thin to be resolved and drawn well, so they are not offered.
-const XU_COUNT={mccann:{'100':4,'150':3},rossler:{'9':3,'12':2},chua:{'1.5':2,'3':3}};
+const XU_COUNT={mccann:{'100':4,'150':3},rossler:{'9':3,'12':2},halvorsen:{'1.5':3,'2':3},chua:{'1.5':2,'3':3}};
 function fillXU(mapKey){
   const cfg=MAP_CONFIG[mapKey],sel=$('selXU'),prev=sel.value;
   const opts=cfg.xuOptions.slice(0,(XU_COUNT[mapKey]||{})[$('selDt').value]||cfg.xuOptions.length);
