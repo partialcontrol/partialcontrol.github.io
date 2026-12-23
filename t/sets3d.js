@@ -19,6 +19,8 @@
 // the picture is joined to the ones before it (rtH). When the scene turns, these are first carried to where their points are
 // seen now: nothing moves in the scene, so the distance kept in the last picture tells exactly where. The edges are then as
 // smooth, and the thin sheets as sharp, while the scene turns as when it is still, at the cost of one picture each time.
+// The faces of the cuts, made of many thin layers, are smoothed inside each picture as well while something moves (share), because the pictures
+// before it are of little use for them when it is the cut that moves.
 window.PCSets3D=function(o){
 const T=o.THREE,R=o.R,V2=T.Vector2,V3=T.Vector3,V4=T.Vector4,M4=T.Matrix4,NL=16,ATL=4,TILE=o.mobile?768:1024,MAP=1024,SKY=64,QUICK=24,BW=2048,FL=512,SEC=o.mobile?1536:2048;
 const STILL=24,LONG=32,TURN=9,SHIFTS=16;   // pictures taken once the scene is still; how many of them count, at most, when it is still and while it turns; places of the shifts
@@ -51,7 +53,7 @@ const val=v=>({value:v}),list=f=>val(Array.from({length:NL},f));
 const U={uCam:val(new V3()),uCut:val([0,1,2].map(()=>new V4())),uNc:val(0),uCorner:val(0),uOut:val(1),uMVP:val(new M4()),uPut:val(new V4(0,0,0,1)),uSky:val(null),uF:val(1),uSec0:val(null),uSec1:val(null),uSec2:val(null),uReg:val([0,1,2].map(()=>new V4())),uFull:val([1,1,1]),
   uGS:val(null),uDS:val(null),uGA:val(null),uDA:val(null),uT:val(null),uTd:val(null),uAcc:val(null),uAtl:val(null),uMap:val(null),uFloor:val(null),uFlat:val(null),
   uL:list(()=>new V3()),uLm:list(()=>new M4()),uLa:list(()=>new M4()),uTurn:val(0),uMany:val(8),uSide:val(new V4()),uDir:val(new V3()),uPos:val(null),uWorld:val(new M4()),uDm:val(new M4()),
-  uC:val(new V3()),uRad:val(40),uZ0:val(-30),uSeed:val(0),uPx:val(1),uSize:val(new V2(1,1)),uAll:val(new V2(1,1)),uShowS:val(1),uShowA:val(1),uTr:val(0),uHasT:val(0),
+  uC:val(new V3()),uRad:val(40),uZ0:val(-30),uSeed:val(0),uPx:val(1),uSize:val(new V2(1,1)),uAll:val(new V2(1,1)),uShowS:val(1),uShowA:val(1),uTr:val(0),uHasT:val(0),uPart:val(0),
   uRayO:val(new V3()),uRayX:val(new V3()),uRayY:val(new V3()),uNf:val(new V2()),uCol:val(null),uWas:val(null),uHis:val(null),uVPP:val(new M4()),uCamP:val(new V3()),
   uSizeP:val(new V2(1,1)),uJ:val(new V2()),uJP:val(new V2()),uMode:val(0),uMax:val(1),uGate:val(1.5),uBlue:val(new V3()),uRed:val(new V3()),uE:val([0,1,2].map(()=>new V3()))};
 const raw=(vs,fs,p)=>new T.RawShaderMaterial(Object.assign({glslVersion:T.GLSL3,vertexShader:'precision highp float;precision highp int;precision highp sampler2D;\n'+vs,fragmentShader:COMMON+fs,uniforms:U,side:T.DoubleSide},p));
@@ -105,9 +107,8 @@ const mFloor=raw(QUAD,LAMP+`uniform vec3 uC;uniform float uRad,uZ0;uniform int u
 // ---- the light on what is seen. The result: the colour and the distance (negative for trajectories and names, 3e4 where there is nothing) ----
 // uMany is 8 always: Direct3D takes seconds to prepare a loop when it knows its length, because it writes it out turn by turn
 const MAIN=`in vec2 vUv;out vec4 o;uniform sampler2D uGS,uDS,uGA,uDA,uT,uTd,uFloor,uFlat,uSec0,uSec1,uSec2;uniform vec4 uReg[3];uniform float uFull[3];uniform vec3 uRayO,uRayX,uRayY,uC,uBlue,uRed,uE[3];uniform float uRad,uZ0,uSeed,uPx,uF;uniform sampler2DShadow uAtl;uniform mat4 uLa[16];uniform vec4 uSide;uniform int uTurn,uMany;
-uniform vec2 uSize,uAll,uNf;uniform int uShowS,uShowA,uTr,uHasT;
+uniform vec2 uSize,uAll,uNf;uniform int uShowS,uShowA,uTr,uHasT,uPart;
 #define TX(s) texelFetch(s,ivec2(gl_FragCoord.xy),0)
-float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float grain(vec3 p,float e){vec3 k=1.-smoothstep(vec3(.9),vec3(1.7),e*vec3(6.,13.,27.));float s=.5;   // e: size of a point of the screen; what is finer than that is not seen
@@ -142,38 +143,45 @@ vec3 lin(vec3 s){return mix(s/12.92,pow((s+.055)/1.055,vec3(2.4)),step(.04045,s)
 float kept(int k,vec3 p){vec2 a=textureLod(uFlat,where_(k,p),0.).rg;return mix(a.r,a.g,uF);}
 // how much of the place s of the plane k is inside the safe set (r) and the asymptotic one (g)
 vec2 inside(int k,vec2 s){s=(s-uReg[k].xy)*uReg[k].zw;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.)return vec2(0);return (k==0?textureLod(uSec0,s,0.):k==1?textureLod(uSec1,s,0.):textureLod(uSec2,s,0.)).rg*uFull[k];}
-// id: 0 the floor, 1 and 2 the wall of the safe set and of the asymptotic one, 3 and 4 the face of the cut k; g: normal and light of the sky of a wall
-vec3 shade(int id,float t,vec4 g,int k,vec3 d){vec3 p=uCam+d*t,v=-d;
+// how much of the point of the screen each set takes in the plane k, from four places of it. z: the place of its centre in the plane; D: its line of sight
+vec2 share(int k,vec2 z,vec3 D){vec3 n=uCut[k].xyz,x=D+uRayX/uSize.x,y=D+uRayY/uSize.y;float h=uCut[k].w-dot(n,uCam);
+  vec2 a=onto(k,uCam+x*(h/dot(n,x)))-z,b=onto(k,uCam+y*(h/dot(n,y)))-z,e=vec2(.125,.375),s=vec2(0);
+  for(int j=0;j<uMany/2;j++){s+=step(.45,inside(k,z+e.x*a+e.y*b));e=vec2(-e.y,e.x);}return .25*s;}
+// the background (id: -1), the floor (0), and the walls of the safe set (1) and of the asymptotic one (2). g: normal and light of the sky of a wall
+vec3 shade(int id,float t,vec4 g,vec3 d){vec3 p=uCam+d*t,v=-d;
   if(id<0)return BACK;
   if(id==0){float r=length(p.xy-uC.xy)/uRad;   // the floor is only seen by the shadow that falls on it
     return BACK*mix(vec3(1),mix(vec3(.50,.54,.60),vec3(1),textureLod(uFloor,(p.xy-uC.xy)/(uRad*5.2)+.5,0.).r)*mix(.72,1.,kept(0,p)),1.-smoothstep(1.3,2.5,r));}
-  bool cap=id>2;vec3 n=cap?uCut[k].xyz:unfold(g.xy*2.-1.),m=n;float s=1.,open=g.z;
-  if(!cap){float a=dot(n,v);if(a<0.)n=normalize(n-1.02*a*v);}
-  if(!cap||uCorner==1)s=lamp(p,n);   // (nothing stands in front of the face of a plain cut; in a corner, the other faces do)
-  if(!cap)return wall(id==1?uBlue:uRed,id==1?vec3(1):vec3(.16,.07,.05),n,v,s,open);
-  // the rim of the face of the cut is rounded: near it the normal leans outwards
-  vec2 q=vec2(0),z=onto(k,p);float w=0.,a0=6.2832*hash(gl_FragCoord.xy+uSeed*17.),y=uPx*t,h=min(max(.0065*uRad,1.6*y),40.*uSize.y/900.*y);
+  vec3 n=unfold(g.xy*2.-1.);float a=dot(n,v);if(a<0.)n=normalize(n-1.02*a*v);
+  return wall(id==1?uBlue:uRed,id==1?vec3(1):vec3(.16,.07,.05),n,v,lamp(p,n),g.z);}
+// the face of the cut k at its place z, where red is the part that belongs to the asymptotic set. (Nothing stands in front of the face of a plain cut; in a
+// corner, the other faces do.) Its rim is rounded: near it the normal leans outwards
+vec3 face(float red,float t,int k,vec2 z,vec3 d){vec3 p=uCam+d*t,n=uCut[k].xyz,m=n;
+  vec2 q=vec2(0);float w=0.,a0=19.2*uSeed,y=uPx*t,h=min(max(.0065*uRad,1.6*y),40.*uSize.y/900.*y);
   for(int j=0;j<uMany;j++){float a=a0+2.39996*float(j);vec2 e=sqrt((float(j)+.5)/8.)*vec2(cos(a),sin(a)),i=inside(k,z+e*h);float u=(uShowS==0?i.g:i.r)>.45?0.:1.;q+=u*e;w+=u;}
   float l=length(q);if(l>1e-3){vec3 a=axis(n);m=normalize(n+(a*q.x+cross(n,a)*q.y)/l*1.1*min(1.,w*.275));}
-  return clay(id==3?vec3(.40,.60,.88):vec3(.90,.27,.14),p,m,max(dot(m,L),0.)*(uCorner==1?min(s/max(dot(n,L),.05),1.):1.),uCorner==1?kept(k+1,p):1.);}
+  return clay(mix(vec3(.40,.60,.88),vec3(.90,.27,.14),red),p,m,max(dot(m,L),0.)*(uCorner==1?min(lamp(p,n)/max(dot(n,L),.05),1.):1.),uCorner==1?kept(k+1,p):1.);}
 void main(){
   vec3 d=uRayO+vUv.x*uRayX+vUv.y*uRayY,K=vec3(0),c;float len=length(d);d/=len;
-  vec4 gb=TX(uGS),gr=TX(uGA);float zb=TX(uDS).r,zr=TX(uDA).r,tb=1e9,tr=1e9,tg=1e9,tt=1e9,ka=0.;int ib=1,ir=2,k;
+  vec4 gb=TX(uGS),gr=TX(uGA);float zb=TX(uDS).r,zr=TX(uDA).r,tb=1e9,tr=1e9,tg=1e9,tt=1e9,ka=0.;int k;
   if(zb<1.)tb=len*uNf.x/(uNf.y-zb);if(zr<1.)tr=len*uNf.x/(uNf.y-zr);
-  float tc=capT(uCam,d,k);vec2 in_=tc>0.?inside(k,onto(k,uCam+d*tc)):vec2(0);bool iB=in_.r>.45&&uShowS==1&&tc<tb+.05,iR=in_.g>.45&&uShowA==1&&tc<tr+.05;
-  if(iR){tr=tc-1e-3;ir=4;}else if(iB&&tr>tc)tr=1e9;else tr-=.055;   // the red surface runs along the blue one and is taken a hair nearer
-  if(iB){tb=tc;ib=3;}
+  // the face of the cut: the part of this point of the screen that belongs to the safe set (in_.r) and to the asymptotic one, that is inside it (in_.g)
+  float tc=capT(uCam,d,k);vec2 z=vec2(0),in_=z;
+  if(tc>0.){z=onto(k,uCam+d*tc);if(uPart==1)in_=share(k,z,d*len);else in_=step(.45,inside(k,z));in_*=vec2(uShowS==1&&tc<min(tb,tr)+.05,uShowA==1&&tc<tr+.05);}
+  tr-=.055;   // the red surface runs along the blue one and is taken a hair nearer
   if(d.z<0.&&uCam.z>uZ0){tg=(uZ0-uCam.z)/d.z;if(length(uCam.xy+d.xy*tg-uC.xy)>2.5*uRad)tg=1e9;}
   if(uHasT==1){float z=TX(uTd).r;vec4 q=TX(uT);if(z<1.&&q.a>.01){tt=len*uNf.x/(uNf.y-z);K=lin(q.rgb/q.a);ka=q.a;}}   // trajectories and names
   float t=tg;int id=tg<1e8?0:-1;
 #ifndef VEIL
-  vec4 g=gb;if(tb<t){t=tb;id=ib;}if(tr<t){t=tr;id=ir;g=gr;}
-  c=tt<t&&ka>.99?K:shade(id,t,g,k,d);if(tt<t)c=mix(c,K,ka);
+  vec4 g=gb;if(tb<t){t=tb;id=1;}if(tr<t){t=tr;id=2;g=gr;}
+  float a=max(in_.r,in_.g);c=vec3(0);if(a<.99)c=(1.-a)*shade(id,t,g,d);if(a>.01)c+=a*face(in_.g/a,tc,k,z,d);if(a>.45)t=tc;
+  if(tt<t)c=mix(c,K,ka);
 #else
   // with a trajectory on, the nearest wall of each set is a veil, thinner over the trajectory itself: first the floor, then the wall that is farther, and then the other
+  bool iB=in_.r>.45,iR=in_.g>.45;if(iR)tr=tc-1e-3;else if(iB&&tr>tc)tr=1e9;if(iB)tb=tc;
   bool a=tt<t,rf=tr<tb;float q=a?mix(1.,.45,ka):1.;c=vec3(0);
-  for(int i=0;i<uMany/2-1;i++){bool blue=(i==1)==rf;float z=blue?tb:tr;if(i==0)z=t;else if(z>=min(tt,tg))continue;
-    vec3 x=shade(i==0?id:blue?ib:ir,z,blue?gb:gr,k,d);c=i==0?x:mix(c,x,(blue?.30:.40)*q);if(i==0&&a)c=mix(c,K,ka);}
+  for(int i=0;i<uMany/2-1;i++){bool blue=(i==1)==rf;float y=blue?tb:tr;if(i==0)y=t;else if(y>=min(tt,tg))continue;
+    vec3 x=i>0&&(blue?iB:iR)?face(blue?0.:1.,y,k,z,d):shade(i==0?id:blue?1:2,y,blue?gb:gr,d);c=i==0?x:mix(c,x,(blue?.30:.40)*q);if(i==0&&a)c=mix(c,K,ka);}
   t=tr<1e8?min(tr,tg):min(tb,tg);   // (what is seen best of what there is at each point)
 #endif
   o=vec4(clamp(c,0.,1.),tt<1e8&&ka>.3&&(uTr==1||tt<t)?-tt:min(t,3e4));}
@@ -435,7 +443,7 @@ function draw(s,mode,most,gate,moving){
   U.uCam.value.copy(cam.position);U.uPx.value=2*Math.tan(cam.fov*Math.PI/360)/h;U.uSeed.value=shift;{const a=.175*(shift&4?1:-1)/TILE;U.uTurn.value=shift&3;U.uSide.value.set(a,a,a,-a);}U.uNf.value.set(lc.far*lc.near/(lc.far-lc.near),lc.far/(lc.far-lc.near));
   const hasA=v.asym&&!!asym.src,tr=veiled(),hasT=tr||o.others().some(m=>m.visible),wall=k=>{U.uSky.value=k.sky.two.texture;pass(k,(U.uNc.value?mCut:mWhole)[k.two?1:0][k.turn>0?0:1],lc);};
   for(let k=0;k<U.uNc.value;k++)section(k,[safe.id,asym.id,v.safe,v.asym].join()+' ',mode===1&&moving,mode===2);
-  U.uF.value=fade;U.uShowS.value=v.safe?1:0;U.uShowA.value=hasA?1:0;U.uTr.value=tr?1:0;U.uHasT.value=hasT?1:0;
+  U.uF.value=fade;U.uShowS.value=v.safe?1:0;U.uShowA.value=hasA?1:0;U.uTr.value=tr?1:0;U.uHasT.value=hasT?1:0;U.uPart.value=mode===2||tr?0:1;
   on(rtS);R.clear();if(v.safe)wall(safe);
   on(rtR);R.clear();if(hasA)wall(asym);
   if(hasT){on(rtT);R.clear();o.drawOthers(lc,w,h,mode===1);}
