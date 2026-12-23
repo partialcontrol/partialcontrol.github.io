@@ -49,7 +49,7 @@ const QUAD=`in vec3 position;in vec2 uv;out vec2 vUv;void main(){vUv=uv;gl_Posit
 const val=v=>({value:v}),list=f=>val(Array.from({length:NL},f));
 const U={uCam:val(new V3()),uCut:val([0,1,2].map(()=>new V4())),uNc:val(0),uCorner:val(0),uOut:val(1),uMVP:val(new M4()),uPut:val(new V4(0,0,0,1)),uSky:val(null),uF:val(1),uSec0:val(null),uSec1:val(null),uSec2:val(null),uReg:val([0,1,2].map(()=>new V4())),
   uGS:val(null),uDS:val(null),uGA:val(null),uDA:val(null),uT:val(null),uTd:val(null),uAcc:val(null),uAtl:val(null),uMap:val(null),uFloor:val(null),uFlat:val(null),
-  uL:list(()=>new V3()),uLm:list(()=>new M4()),uLa:list(()=>new M4()),uTurn:val(0),uSide:val(new V4()),uDir:val(new V3()),uPos:val(null),uWorld:val(new M4()),uDm:val(new M4()),
+  uL:list(()=>new V3()),uLm:list(()=>new M4()),uLa:list(()=>new M4()),uTurn:val(0),uMany:val(8),uSide:val(new V4()),uDir:val(new V3()),uPos:val(null),uWorld:val(new M4()),uDm:val(new M4()),
   uC:val(new V3()),uRad:val(40),uZ0:val(-30),uSeed:val(0),uPx:val(1),uSize:val(new V2(1,1)),uAll:val(new V2(1,1)),uShowS:val(1),uShowA:val(1),uTr:val(0),uHasT:val(0),
   uRayO:val(new V3()),uRayX:val(new V3()),uRayY:val(new V3()),uNf:val(new V2()),uCol:val(null),uWas:val(null),uHis:val(null),uVPP:val(new M4()),uCamP:val(new V3()),
   uSizeP:val(new V2(1,1)),uJ:val(new V2()),uJP:val(new V2()),uMode:val(0),uMax:val(1),uGate:val(1.5),uBlue:val(new V3()),uRed:val(new V3()),uE:val([0,1,2].map(()=>new V3()))};
@@ -98,11 +98,12 @@ uniform sampler2DShadow uAtl;uniform mat4 uLm[16];
 float reach(int i,vec3 p,float s){vec3 q=(uLm[i]*vec4(p,1.)).xyz*.5+.5;if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.)return 1.;   // does the point i of the lamp reach p
   return NEARER(uAtl,vec3((vec2(float(i%4),float(i/4))+clamp(q.xy+(i%2==0?vec2(1.):vec2(1.,-1.))*(.7*s)/TILE,1./TILE,1.-1./TILE))/4.,min(q.z-.0014*TEX,1.)));}
 `;
-const mFloor=raw(QUAD,LAMP+`uniform vec3 uC;uniform float uRad,uZ0;in vec2 vUv;out vec4 o;void main(){vec3 p=vec3(uC.xy+(vUv*2.-1.)*uRad*2.6,uZ0);float s=0.;
-  for(int i=0;i<16;i++)for(int k=0;k<4;k++){float r=sqrt((float(k)+.5)/4.)*uRad*.045,a=float(i)*1.7+2.39996*float(k);s+=reach(i,p+vec3(r*cos(a),r*sin(a),0.),k%2==0?1.:-1.);}o=vec4(s/64.);}`,FREE);
+const mFloor=raw(QUAD,LAMP+`uniform vec3 uC;uniform float uRad,uZ0;uniform int uMany;in vec2 vUv;out vec4 o;void main(){vec3 p=vec3(uC.xy+(vUv*2.-1.)*uRad*2.6,uZ0);float s=0.;
+  for(int j=0;j<8*uMany;j++){int i=j/4,k=j%4;float r=sqrt((float(k)+.5)/4.)*uRad*.045,a=float(i)*1.7+2.39996*float(k);s+=reach(i,p+vec3(r*cos(a),r*sin(a),0.),k%2==0?1.:-1.);}o=vec4(s/64.);}`,FREE);
 
 // ---- the light on what is seen. The result: the colour and the distance (negative for trajectories and names, 3e4 where there is nothing) ----
-const MAIN=`in vec2 vUv;out vec4 o;uniform sampler2D uGS,uDS,uGA,uDA,uT,uTd,uFloor,uFlat,uSec0,uSec1,uSec2;uniform vec4 uReg[3];uniform vec3 uRayO,uRayX,uRayY,uC,uBlue,uRed,uE[3];uniform float uRad,uZ0,uSeed,uPx,uF;uniform sampler2DShadow uAtl;uniform mat4 uLa[16];uniform vec4 uSide;uniform int uTurn;
+// uMany is 8 always: Direct3D takes seconds to prepare a loop when it knows its length, because it writes it out turn by turn
+const MAIN=`in vec2 vUv;out vec4 o;uniform sampler2D uGS,uDS,uGA,uDA,uT,uTd,uFloor,uFlat,uSec0,uSec1,uSec2;uniform vec4 uReg[3];uniform vec3 uRayO,uRayX,uRayY,uC,uBlue,uRed,uE[3];uniform float uRad,uZ0,uSeed,uPx,uF;uniform sampler2DShadow uAtl;uniform mat4 uLa[16];uniform vec4 uSide;uniform int uTurn,uMany;
 uniform vec2 uSize,uAll,uNf;uniform int uShowS,uShowA,uTr,uHasT;
 #define TX(s) texelFetch(s,ivec2(gl_FragCoord.xy),0)
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -116,15 +117,20 @@ const vec3 L=vec3(.6097,-.2710,.7452),F=vec3(-.5959,.6810,.4257),B=vec3(-.5657,-
 const float SHINE=26.,SPEC=.12;
 // the light of the lamp on a face with the normal n: eight of its points in each picture and the other eight in the next one, or four of them if the
 // sets are veils. uLa: from the scene to the maps
-float lamp(vec3 p,vec3 n){float c=dot(n,L),s=0.;if(c<-.045)return 0.;p+=n*(.10*TEX/40.)*uRad;int m=uTr==1?4:2;
-  for(int j=0;j<8;j++){int i=m*j+uTurn%m;if(i>15)break;vec3 q=(uLa[i]*vec4(p,1.)).xyz;s+=NEARER(uAtl,vec3(q.xy+((j&1)==0?uSide.xy:uSide.zw),q.z));}
+float lamp(vec3 p,vec3 n){float c=dot(n,L),s=0.;if(c<-.045)return 0.;p+=n*(.10*TEX/40.)*uRad;
+#ifdef VEIL
+  const int m=4;
+#else
+  const int m=2;
+#endif
+  for(int j=0;j<2*uMany/m;j++){int i=m*j+uTurn%m;vec3 q=(uLa[i]*vec4(p,1.)).xyz;s+=NEARER(uAtl,vec3(q.xy+((j&1)==0?uSide.xy:uSide.zw),q.z));}
   return s*float(m)/16.*(c>.045?c:(c+.045)*(c+.045)/.18);}
 vec3 film(vec3 c){c*=1.1/.6;c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;
   c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
 float gloss(float c,float nv,float vl){if(c<=0.)return 0.;float r=inversesqrt(2.+2.*vl),b=(1.+vl)*r;return c*mix(exp2((-5.55473*b-6.98316)*b),1.,SPEC)*(.25*(SHINE*.5+1.))*pow(clamp((nv+c)*r,0.,1.),SHINE);}   // c, nv, vl: cosines between normal, light and view
 // shine: strength and colour of the highlights. The asymptotic set is nearly matt: on its narrow sheets, made of small triangles, white
 // highlights jump from one to the next and look like faded paint
-vec3 wall(vec3 col,vec3 shine,vec3 p,vec3 n,vec3 v,float open){float s=lamp(p,n),a=mix(.55,1.,open),nv=dot(n,v),k=dot(n,L),f=dot(n,F),b=dot(n,B);
+vec3 wall(vec3 col,vec3 shine,vec3 n,vec3 v,float s,float open){float a=mix(.55,1.,open),nv=dot(n,v),k=dot(n,L),f=dot(n,F),b=dot(n,B);
   vec3 D=KEY*s+a*(mix(LOW,SKYC,.5*n.z+.5)+FILL*max(f,0.)+RIM*max(b,0.));
   return film(col*D+shine*(KEY*gloss(k,nv,dot(v,L))*min(s/max(k,.05),1.)+a*(FILL*gloss(f,nv,dot(v,F))+RIM*gloss(b,nv,dot(v,B)))));}
 vec3 clay(vec3 col,vec3 p,vec3 n,float s,float open){vec3 x=col*(.88+.2*grain((p-uC)*56./uRad,uPx*distance(p,uCam)*56./uRad))*(vec3(2.7,2.59,2.43)*s+(uE[0]+n.z*(uE[1]+n.z*uE[2]))*open+.38)*.42;   // light clay, for the faces of the cut
@@ -139,14 +145,15 @@ vec3 shade(int id,float t,vec4 g,int k,vec3 d){vec3 p=uCam+d*t,v=-d;
   if(id<0)return BACK;
   if(id==0){float r=length(p.xy-uC.xy)/uRad;   // the floor is only seen by the shadow that falls on it
     return BACK*mix(vec3(1),mix(vec3(.50,.54,.60),vec3(1),textureLod(uFloor,(p.xy-uC.xy)/(uRad*5.2)+.5,0.).r)*mix(.72,1.,kept(0,p)),1.-smoothstep(1.3,2.5,r));}
-  if(id<3){vec3 n=unfold(g.xy*2.-1.);float s=dot(n,v);if(s<0.)n=normalize(n-1.02*s*v);return id==1?wall(uBlue,vec3(1),p,n,v,g.z):wall(uRed,vec3(.16,.07,.05),p,n,v,g.z);}
+  bool cap=id>2;vec3 n=cap?uCut[k].xyz:unfold(g.xy*2.-1.),m=n;float s=1.,open=g.z;
+  if(!cap){float a=dot(n,v);if(a<0.)n=normalize(n-1.02*a*v);}
+  if(!cap||uCorner==1)s=lamp(p,n);   // (nothing stands in front of the face of a plain cut; in a corner, the other faces do)
+  if(!cap)return wall(id==1?uBlue:uRed,id==1?vec3(1):vec3(.16,.07,.05),n,v,s,open);
   // the rim of the face of the cut is rounded: near it the normal leans outwards
-  vec3 n=uCut[k].xyz,m=n;vec2 q=vec2(0),z=onto(k,p);float w=0.,a0=6.2832*hash(gl_FragCoord.xy+uSeed*17.),y=uPx*t,h=min(max(.0065*uRad,1.6*y),40.*uSize.y/900.*y);bool only=uShowS==0;
-  for(int j=0;j<8;j++){float a=a0+2.39996*float(j);vec2 e=sqrt((float(j)+.5)/8.)*vec2(cos(a),sin(a)),i=inside(k,z+e*h);float u=(only?i.g:i.r)>.4?0.:1.;q+=u*e;w+=u;}
+  vec2 q=vec2(0),z=onto(k,p);float w=0.,a0=6.2832*hash(gl_FragCoord.xy+uSeed*17.),y=uPx*t,h=min(max(.0065*uRad,1.6*y),40.*uSize.y/900.*y);
+  for(int j=0;j<uMany;j++){float a=a0+2.39996*float(j);vec2 e=sqrt((float(j)+.5)/8.)*vec2(cos(a),sin(a)),i=inside(k,z+e*h);float u=(uShowS==0?i.g:i.r)>.4?0.:1.;q+=u*e;w+=u;}
   float l=length(q);if(l>1e-3){vec3 a=axis(n);m=normalize(n+(a*q.x+cross(n,a)*q.y)/l*1.1*min(1.,w*.275));}
-  // nothing stands in front of the face of a plain cut; in a corner, the other faces do
-  float s=max(dot(m,L),0.),open=1.;if(uCorner==1){s*=min(lamp(p,n)/max(dot(n,L),.05),1.);open=kept(k+1,p);}
-  return clay(id==3?vec3(.40,.60,.88):vec3(.90,.27,.14),p,m,s,open);}
+  return clay(id==3?vec3(.40,.60,.88):vec3(.90,.27,.14),p,m,max(dot(m,L),0.)*(uCorner==1?min(s/max(dot(n,L),.05),1.):1.),uCorner==1?kept(k+1,p):1.);}
 void main(){
   vec3 d=uRayO+vUv.x*uRayX+vUv.y*uRayY,K=vec3(0),c;float len=length(d);d/=len;
   vec4 gb=TX(uGS),gr=TX(uGA);float zb=TX(uDS).r,zr=TX(uDA).r,tb=1e9,tr=1e9,tg=1e9,tt=1e9,ka=0.;int ib=1,ir=2,k;
@@ -157,18 +164,19 @@ void main(){
   if(d.z<0.&&uCam.z>uZ0){tg=(uZ0-uCam.z)/d.z;if(length(uCam.xy+d.xy*tg-uC.xy)>2.5*uRad)tg=1e9;}
   if(uHasT==1){float z=TX(uTd).r;vec4 q=TX(uT);if(z<1.&&q.a>.01){tt=len*uNf.x/(uNf.y-z);K=lin(q.rgb/q.a);ka=q.a;}}   // trajectories and names
   float t=tg;int id=tg<1e8?0:-1;
-  if(uTr==0){vec4 g=gb;if(tb<t){t=tb;id=ib;}if(tr<t){t=tr;id=ir;g=gr;}
-    c=tt<t&&ka>.99?K:shade(id,t,g,k,d);if(tt<t)c=mix(c,K,ka);
-  }else{   // with a trajectory on, the nearest wall of each set is a veil, thinner over the trajectory itself
-    bool a=tt<t,rf=tr<tb;c=shade(id,t,gb,k,d);if(a)c=mix(c,K,ka);float q=a?mix(1.,.45,ka):1.;
-    if(rf&&tb<min(tt,tg))c=mix(c,shade(ib,tb,gb,k,d),.30*q);
-    if(tr<min(tt,tg))c=mix(c,shade(ir,tr,gr,k,d),.40*q);
-    if(!rf&&tb<min(tt,tg))c=mix(c,shade(ib,tb,gb,k,d),.30*q);
-    t=tr<1e8?min(tr,tg):min(tb,tg);   // (what is seen best of what there is at each point)
-  }
+#ifndef VEIL
+  vec4 g=gb;if(tb<t){t=tb;id=ib;}if(tr<t){t=tr;id=ir;g=gr;}
+  c=tt<t&&ka>.99?K:shade(id,t,g,k,d);if(tt<t)c=mix(c,K,ka);
+#else
+  // with a trajectory on, the nearest wall of each set is a veil, thinner over the trajectory itself: first the floor, then the wall that is farther, and then the other
+  bool a=tt<t,rf=tr<tb;float q=a?mix(1.,.45,ka):1.;c=vec3(0);
+  for(int i=0;i<uMany/2-1;i++){bool blue=(i==1)==rf;float z=blue?tb:tr;if(i==0)z=t;else if(z>=min(tt,tg))continue;
+    vec3 x=shade(i==0?id:blue?ib:ir,z,blue?gb:gr,k,d);c=i==0?x:mix(c,x,(blue?.30:.40)*q);if(i==0&&a)c=mix(c,K,ka);}
+  t=tr<1e8?min(tr,tg):min(tb,tg);   // (what is seen best of what there is at each point)
+#endif
   o=vec4(clamp(c,0.,1.),tt<1e8&&ka>.3&&(uTr==1||tt<t)?-tt:min(t,3e4));}
 `;
-const mShade=raw(QUAD,LAMP.slice(0,LAMP.indexOf('uniform'))+MAIN,FREE);
+const mShade=['','#define VEIL\n'].map(d=>raw(QUAD,LAMP.slice(0,LAMP.indexOf('uniform'))+d+MAIN,FREE));
 
 // ---- the new picture joined to the ones before it ----
 // uJ: shift of the lines of sight, in points of the picture; uMode: 0, there is nothing before; 1, something moves; 2, all is still.
@@ -425,7 +433,7 @@ function draw(s,mode,most,gate,moving){
   if(hasT){on(rtT);R.clear();o.drawOthers(lc,w,h);}
   now=1-now;rays(lc.projectionMatrix,lc.matrixWorld);
   U.uGS.value=rtS.texture;U.uDS.value=rtS.depthTexture;U.uGA.value=rtR.texture;U.uDA.value=rtR.depthTexture;U.uT.value=rtT.texture;U.uTd.value=rtT.depthTexture;U.uFlat.value=flat.two.texture;
-  on(rtC[now]);quad.material=mShade;R.render(qScene,qCam);
+  on(rtC[now]);quad.material=mShade[tr?1:0];R.render(qScene,qCam);
   rays(cam.projectionMatrix,lc.matrixWorld);U.uVPP.value.copy(vpWas);U.uMode.value=have?mode:0;U.uMax.value=most;U.uGate.value=gate;
   U.uCol.value=rtC[now].texture;U.uWas.value=rtC[1-now].texture;U.uHis.value=rtH[1-now].texture;full(mBlend,rtH[now]);
   have=true;vpWas.copy(vp);U.uCamP.value.copy(cam.position);
@@ -467,7 +475,7 @@ function frame(moved,move,hidden){
 }
 // whether the shaders could be prepared; asked when there is a picture
 const fine=()=>!gl.isContextLost()&&!R.info.programs.some(p=>p.diagnostics&&p.diagnostics.runnable===false);
-window.__D={sync,size,draw,section,pass,full,rays,U,R,o,gl,safe,asym,mWhole,mCut,mCount,mSection,mShade,mBlend,mShow,cuts,lc,vp,work,frame,get rt(){return{rtS,rtR,rtT,rtC,rtH,now,sum};}};
+window.__D={sync,size,draw,section,pass,full,rays,U,R,o,gl,safe,asym,mWhole,mCut,mCount,mSection,mFloor,mSkyV,mSkyF,mPair,mDepth,mShade,mBlend,mShow,cuts,lc,vp,work,frame,get rt(){return{rtS,rtR,rtT,rtC,rtH,now,sum};}};
 return{frame,fine,get lit(){return lit;},get state(){return{count,lampLeft,job,dirty,lit,fade,K,KR,level,lag,W,H};},set speed(k){K=KR=k;}};
 };
 
@@ -477,7 +485,7 @@ window.__tm=async(list,reps=6,n=5)=>{const D=__D,R=D.R,gl=D.gl,ext=gl.getExtensi
  R.autoClear=true;return out;};
 window.__turn=a=>{const D=__D,cam=D.o.cam,C=D.U.uC.value,x=cam.position.x-C.x,y=cam.position.y-C.y,c=Math.cos(a),s=Math.sin(a);cam.position.set(C.x+c*x-s*y,C.y+s*x+c*y,cam.position.z);cam.rotateOnWorldAxis(cam.position.clone().set(0,0,1),a);cam.updateMatrixWorld();D.vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);};
 window.__situ=async(n=16)=>{const D=__D,R=D.R,gl=D.gl,ext=gl.getExtension('EXT_disjoint_timer_query_webgl2'),rr=R.render,rc=R.clear,recs=[];let cur;const T=(name,f)=>{const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);f();gl.endQuery(ext.TIME_ELAPSED_EXT);cur.push([name,q]);};
- R.autoClear=false;R.setClearColor(0,0);const nm=s=>{if(s.overrideMaterial)return'wall';const m=s.children[0]&&s.children[0].material;return m===D.mShade?'shade':m===D.mBlend?'blend':m===D.mShow?'show':'others';};
+ R.autoClear=false;R.setClearColor(0,0);const nm=s=>{if(s.overrideMaterial)return'wall';const m=s.children[0]&&s.children[0].material;return D.mShade.includes(m)?'shade':m===D.mBlend?'blend':m===D.mShow?'show':'others';};
  R.render=function(s,c){T(nm(s),()=>rr.call(R,s,c));};R.clear=function(){T('clear',()=>rc.apply(R,arguments));};
  for(let i=0;i<n;i++){cur=[];recs.push(cur);__turn(.01);D.draw(1,1,9,1.5);}
  R.render=rr;R.clear=rc;gl.flush();await new Promise(r=>setTimeout(r,900));R.autoClear=true;
@@ -488,3 +496,5 @@ window.__burst=async(n=60)=>{const D=__D,gl=D.gl,R=D.R;R.autoClear=false;R.setCl
  await sync();const t=(performance.now()-t0)/n;R.autoClear=true;return t.toFixed(1)+' ms each ('+(js/n).toFixed(2)+' of script)';};
 window.__cut=(ax,v)=>{document.querySelector('#t3-cutAx button[data-ax="'+ax+'"]').click();const e=document.getElementById('t3-cut');e.value=v;e.dispatchEvent(new Event('input'));};
 window.__map=async(m,xu)=>{for(const[i,v]of[['t3-selMap',m],['t3-selXU',xu]]){const e=document.getElementById(i);if(v&&e.value!==v){e.value=v;e.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,300));}}let k=0;while(!document.getElementById('t3-loading').classList.contains('done')&&k++<300)await new Promise(r=>setTimeout(r,100));await new Promise(r=>setTimeout(r,2500));};
+window.__comp=()=>{const D=__D,gl=D.gl,z=(Math.random()*1e6|0),one=m=>{const vs=gl.createShader(gl.VERTEX_SHADER),fs=gl.createShader(gl.FRAGMENT_SHADER);gl.shaderSource(vs,'#version 300 es\n'+m.vertexShader);gl.shaderSource(fs,'#version 300 es\n'+m.fragmentShader.replace(/void main\(\)\{/,'const float ZZ='+z+'.;void main(){if(gl_FragCoord.x>ZZ+1e6)discard;'));const t0=performance.now();gl.compileShader(vs);gl.compileShader(fs);const p=gl.createProgram();gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);const ok=gl.getProgramParameter(p,gl.LINK_STATUS);const t=performance.now()-t0;gl.deleteProgram(p);return(ok?'':'FAILED '+gl.getShaderInfoLog(fs)+gl.getProgramInfoLog(p)+' ')+t.toFixed(0);};
+ const r={};for(const k of['mShade','mBlend','mShow','mWhole','mCut','mCount','mSection','mFloor','mSkyV','mSkyF','mPair','mDepth']){const m=[D[k]].flat(3);r[k]=m.map(one).join(' ');}return JSON.stringify(r);};
