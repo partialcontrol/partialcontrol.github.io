@@ -276,6 +276,7 @@ input[type=range]:disabled{opacity:.35}
 .spinner{width:34px;height:34px;border:3px solid #dbe0e8;border-top-color:var(--safe);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto 14px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .bar{width:200px;height:4px;background:#dbe0e8;border-radius:2px;margin:12px auto 0;overflow:hidden}
+#t3-loadBar{width:100%;transform:scaleX(0);transform-origin:left;transition:none}
 .fill{height:100%;background:var(--safe);border-radius:2px;width:0%;transition:width .2s}
 
 :is(#p3-root,#m3-root){flex-direction:column;z-index:6;background:var(--bg)}
@@ -976,7 +977,7 @@ body.guide-push #guide{box-shadow:none}
       <div class="t3-layers">
         <button id="t3-bSafe" class="lay on" aria-pressed="true"><i class="sw" style="--c:#3366bb"></i><span>Safe set</span></button>
         <button id="t3-bAsym" class="lay on" aria-pressed="true"><i class="sw" style="--c:#cc2211"></i><span>Asymptotic<span class="long"> safe set</span></span></button>
-        <div class="lay-len cut" id="t3-rowCut"><span>Cut</span><div class="cut-ax" id="t3-cutAx" role="group" aria-label="Axis of the cut"><button data-ax="0" class="on" aria-pressed="true">x</button><button data-ax="1" aria-pressed="false">y</button><button data-ax="2" aria-pressed="false">z</button></div><input type="range" id="t3-cut" min="0" max="100" step="0.5" value="100" aria-label="Position of the cut along the chosen axis"></div>
+        <div class="lay-len cut" id="t3-rowCut"><span>Cut</span><div class="cut-ax" id="t3-cutAx" role="group" aria-label="Axis of the cut"><button data-ax="0" class="on" aria-pressed="true">x</button><button data-ax="1" aria-pressed="false">y</button><button data-ax="2" aria-pressed="false">z</button></div><input type="range" id="t3-cut" min="0" max="100" step="0.5" value="0" aria-label="Depth of the cut along the chosen axis"></div>
         <div class="lay-row" id="t3-rowTraj"><button id="t3-bTraj" class="lay" aria-pressed="false"><i class="sw ln" style="--c:var(--trj,var(--ctrl))"></i><span>Controlled<span class="long"> trajectory</span></span></button><button id="t3-bRecomp" class="ico" title="New controlled trajectory" aria-label="New controlled trajectory">&#x21bb;</button></div>
         <div class="lay-len" id="t3-rowLen"><span><i></i>Length</span><input type="range" id="t3-len" min="1" max="100" step="1" value="10" aria-label="Length of the controlled trajectory that is drawn"></div>
         <div class="lay-row" id="t3-rowUnctrl"><button id="t3-bUnctrl" class="lay" aria-pressed="false"><i class="sw ln" style="--c:var(--unctrl)"></i><span>Uncontrolled<span class="long"> trajectory</span></span></button><button id="t3-bRecompU" class="ico" title="New uncontrolled trajectory" aria-label="New uncontrolled trajectory">&#x21bb;</button></div>
@@ -4931,6 +4932,9 @@ MAP_CONFIG.halvorsen=siteFlow('halvorsen',{dt:['1','1.5','2'],start:['1','0.09,0
 MAP_CONFIG.chua=siteFlow('chua',{dt:['1.5','2','3'],start:['2','0.03,0.02'],xu:[['0.3','0.2'],['0.15','0.1'],['0.09','0.06'],['0.03','0.02']],
   box:[[-3.2,3.2],[-2.2,2.2],[-4.6,4.6]],rhs:(x,y,z)=>{const g=-5/7*x-3/14*(Math.abs(x+1)-Math.abs(x-1));return[15.6*(y/4-x-g),4*(x+z)-y,-5.55*y];},dtRK4:0.004,stK:3,groundSize:16});
 
+// Length in KB of the two files of each case of this site, by interval and disturbance (see loadAndBuild)
+const SIZES={'rossler':{'12,0.3':[2193,1505],'12,0.6':[1906,1491],'6,0.06':[6617,2638],'6,0.15':[1870,1283],'6,0.3':[1542,1182],'6,0.6':[1348,1089],'9,0.15':[2320,1510],'9,0.3':[1837,1339],'9,0.6':[1587,1191]},'halvorsen':{'1.5,0.3':[2468,1643],'1.5,0.6':[2149,1513],'1.5,0.9':[1924,1443],'1,0.09':[8466,3029],'1,0.3':[2203,1518],'1,0.6':[1789,1302],'1,0.9':[1713,1299],'2,0.3':[2258,1644],'2,0.6':[2147,1556],'2,0.9':[2022,1482]},'chua':{'1.5,0.15':[1490,1135],'1.5,0.3':[1237,974],'2,0.03':[7704,3036],'2,0.09':[1581,1215],'2,0.15':[1430,1108],'2,0.3':[1280,1031],'3,0.09':[1894,1356],'3,0.15':[1688,1268],'3,0.3':[1490,1215]}};
+
 // The Hénon 3D map has no stored trajectories. Its orbits are computed here, the controlled one with the
 // safe surface (parts/mesh3d.js). n is the number of iterations of the map between two controls.
 MAP_CONFIG.mccann.axes=['R','C','P'];MAP_CONFIG.mccann.startSmall=true;   // opens with its smallest disturbance, the finest set
@@ -4948,7 +4952,7 @@ let scene,cam,R,vp,world,layers,grpBase,draco,ground=null,groundZ=0;
 let ready=false,active=false,raf=0,loadSeq=0,snapJob=null;
 let currentMap='lorenz',cur=null,home=null,fitArgs=null,xoff=0,freeFrac=1;
 let tgt,camDist=110,camAz=MAP_CONFIG[currentMap].camAz,camEl=MAP_CONFIG[currentMap].camEl;   // the first view is the one Reset view returns to
-let cutPlanes,grpCut,cut=null,cutAxis=0;const cutVal=[100,100,100];   // one cut per axis, as a percentage of the size of the safe set
+let cutPlanes,grpCut,cut=null,cutAxis=0;const cutVal=[100,100,100];   // one cut per axis: how much of the size of the safe set is left, in per cent. The slider shows the part that is taken away
 let trajLoading=false,trajIdx=-1,trajBad=new Set(),seed=Date.now()%2147483647,fitNext=true;
 const vis={safe:true,asym:true,traj:false,unctrl:false};
 
@@ -5012,7 +5016,12 @@ function tog(key){
 // ------------------------------ loading overlay ------------------------------
 function showLoading(title,msg){
   $('loading').classList.remove('done');$('loadTitle').textContent=title;$('loadMsg').textContent=msg;
-  $('spin').hidden=false;$('barWrap').hidden=false;$('loadBar').style.width='0%';$('retry').hidden=true;
+  $('spin').hidden=false;$('barWrap').hidden=false;setBar(0,0);$('retry').hidden=true;
+}
+// The bar goes to the fraction f in s seconds. It is stretched and not widened, so that it goes on moving while the page is busy building the scene
+function setBar(f,s,ease){
+  const b=$('loadBar');b.style.transition=s?'transform '+s+'s '+(ease||'linear'):'none';b.style.transform='scaleX('+f+')';
+  if(!s)b.getBoundingClientRect();
 }
 function showError(title,msg){
   $('loading').classList.remove('done');$('loadTitle').textContent=title;$('loadMsg').textContent=msg;
@@ -5327,7 +5336,7 @@ function applyCut(){
     if(m.userData.cap){m.position.copy(cut.mid);m.position.setComponent(ax,pos[ax]);}});
 }
 function syncCut(){
-  $('cut').value=cutVal[cutAxis];
+  $('cut').value=100-cutVal[cutAxis];
   $('cutAx').querySelectorAll('button').forEach((b,i)=>{b.classList.toggle('on',i===cutAxis);b.classList.toggle('act',cutVal[i]<100);b.setAttribute('aria-pressed',i===cutAxis?'true':'false');});
 }
 function clearGroup(g){
@@ -5449,17 +5458,22 @@ function loadAndBuild(){
   [layers.safe,layers.asym,layers.traj,layers.unctrl,grpBase,grpCut].forEach(clearGroup);
   ground=null;cur=null;cut=null;
   const dt=$('selDt').value,xu=$('selXU').value.split(','),urls=cfg.getURLs(dt,xu);
-  const bar=$('loadBar'),prog=[0,0];
-  const ld=(url,i)=>new Promise((resolve,reject)=>draco.load(url,resolve,p=>{
-    if(p.total){prog[i]=p.loaded/p.total;if(seq===loadSeq)bar.style.width=((prog[0]+prog[1])*50)+'%';}},reject));
+  // The download takes the first four fifths of the bar, by bytes. The server of this site does not say how long its files are
+  // when it sends them, so for them the length is taken from SIZES. Then, while they are unpacked, the bar goes on slowly
+  const size=(SIZES[currentMap]||{})[dt+','+xu[0]]||[0,0],got=[0,0],all=[size[0]*1024,size[1]*1024];let down=false;
+  const step=()=>{
+    if(seq!==loadSeq||down)return;
+    const f=all[0]&&all[1]?Math.min(1,(got[0]+got[1])/(all[0]+all[1])):0.5*(all[0]?got[0]/all[0]:0)+0.5*(all[1]?got[1]/all[1]:0);
+    if(f<0.995)setBar(0.8*f,0.25);else{down=true;setBar(0.94,1+(all[0]+all[1])/2.5e6,'cubic-bezier(.2,.6,.4,1)');}};
+  const ld=(url,i)=>new Promise((resolve,reject)=>draco.load(url,resolve,p=>{if(p.total)all[i]=p.total;got[i]=p.loaded;step();},reject));
   Promise.all([ld(urls.safe,0),ld(urls.asym,1)]).then(([safeGeom,asymGeom])=>{
     if(seq!==loadSeq)return;
-    $('loadMsg').textContent='Building the scene';bar.style.width='100%';
+    down=true;$('loadMsg').textContent='Building the scene';setBar(0.98,1.5,'ease-out');
     // the scene is shown when the asymptotic set is in it too, and not before a moment for the first frames
     return Promise.all([build(safeGeom,asymGeom,cfg),new Promise(r=>setTimeout(r,150))]).then(()=>{
       if(seq!==loadSeq)return;
       if(vis.unctrl)recomputeU();
-      return Promise.resolve(vis.traj?loadControlledTrajectory():null).then(()=>{if(seq===loadSeq)$('loading').classList.add('done');});
+      return Promise.resolve(vis.traj?loadControlledTrajectory():null).then(()=>{if(seq===loadSeq){setBar(1,0.15);$('loading').classList.add('done');}});
     });
   }).catch(err=>{
     if(seq!==loadSeq)return;
@@ -5806,7 +5820,7 @@ PC.register("3d",{
     $('bUnctrl').addEventListener('click',()=>tog('unctrl'));
     $('bRecomp').addEventListener('click',loadControlledTrajectory);
     $('len').addEventListener('input',applyLen);
-    $('cut').addEventListener('input',e=>{cutVal[cutAxis]=+e.target.value;syncCut();applyCut();});
+    $('cut').addEventListener('input',e=>{cutVal[cutAxis]=100-e.target.value;syncCut();applyCut();});
     $('cutAx').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cutAxis=+b.dataset.ax;syncCut();});
     $('bRecompU').addEventListener('click',recomputeU);
     $('reset').addEventListener('click',resetView);
