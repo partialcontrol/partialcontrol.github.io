@@ -100,9 +100,11 @@ const float SHINE=26.,SPEC=.12;
 vec3 film(vec3 c){c*=1.1/.6;c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;
   c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
 float gloss(vec3 n,vec3 v,vec3 l){vec3 h=normalize(v+l);float c=clamp(dot(n,l),0.,1.),b=clamp(dot(l,h),0.,1.);return c*mix(exp2((-5.55473*b-6.98316)*b),1.,SPEC)*.25*(SHINE*.5+1.)*pow(clamp(dot(n,h),0.,1.),SHINE);}
-vec3 wall(vec3 col,vec3 p,vec3 n,vec3 v,float open){float s=lamp(p,n),a=mix(.55,1.,open);
+// shine: strength and colour of the highlights. The asymptotic set is nearly matt: on its narrow sheets, made of small triangles, white
+// highlights jump from one to the next and look like faded paint
+vec3 wall(vec3 col,vec3 shine,vec3 p,vec3 n,vec3 v,float open){float s=lamp(p,n),a=mix(.55,1.,open);
   vec3 D=KEY*s+a*(mix(LOW,SKYC,.5*n.z+.5)+FILL*max(dot(n,F),0.)+RIM*max(dot(n,B),0.));
-  return film(col*D+KEY*gloss(n,v,L)*min(s/max(dot(n,L),.05),1.)+a*(FILL*gloss(n,v,F)+RIM*gloss(n,v,B)));}
+  return film(col*D+shine*(KEY*gloss(n,v,L)*min(s/max(dot(n,L),.05),1.)+a*(FILL*gloss(n,v,F)+RIM*gloss(n,v,B))));}
 vec3 clay(vec3 col,vec3 p,vec3 n,float s,float open){vec3 x=col*(.88+.2*grain((p-uC)*56./uRad))*(vec3(2.7,2.59,2.43)*s+(uE[0]+n.z*(uE[1]+n.z*uE[2]))*open+.38)*.42;   // light clay, for the faces of the cut
   return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 vec3 lin(vec3 s){return mix(s/12.92,pow((s+.055)/1.055,vec3(2.4)),step(.04045,s));}
@@ -113,7 +115,7 @@ vec3 shade(int id,float t,vec4 g,int k,vec3 d){vec3 p=uCam+d*t,v=-d;
   if(id<0)return BACK;
   if(id==0){float r=length(p.xy-uC.xy)/uRad;if(r>2.5)return BACK;   // the floor is only seen by the shadow that falls on it
     return BACK*mix(vec3(1),mix(vec3(.50,.54,.60),vec3(1),textureLod(uFloor,(p.xy-uC.xy)/(uRad*5.2)+.5,0.).r)*mix(.72,1.,kept(0,p)),1.-smoothstep(1.3,2.5,r));}
-  if(id<3){vec3 n=unfold(g.xy);float s=dot(n,v);if(s<0.)n=normalize(n-1.02*s*v);return wall(id==1?uBlue:uRed,p,n,v,g.z);}
+  if(id<3){vec3 n=unfold(g.xy);float s=dot(n,v);if(s<0.)n=normalize(n-1.02*s*v);return id==1?wall(uBlue,vec3(1),p,n,v,g.z):wall(uRed,vec3(.16,.07,.05),p,n,v,g.z);}
   // the rim of the face of the cut is rounded: near it the normal leans outwards
   vec3 n=uCut[k].xyz,m=n;vec2 q=vec2(0);float w=0.,rp=clamp(.0065*uRad/(uPx*t),1.6,40.*uSize.y/900.),a0=uTaps<20?.4:6.2832*hash(gl_FragCoord.xy+uSeed*17.);bool only=uShowS==0;
   for(int j=0;j<20;j++){if(j>=uTaps)break;float r=sqrt((float(j)+.5)/float(uTaps)),a=a0+2.39996*float(j);vec2 e=r*vec2(cos(a),sin(a)),s=texelFetch(uPar,ivec2(clamp(gl_FragCoord.xy+e*rp,vec2(.5),uSize-.5)),0).rg;float u=(only?s.g:s.r)>.5?0.:1.;q+=u*e;w+=u;}
